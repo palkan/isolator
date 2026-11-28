@@ -142,8 +142,10 @@ describe "ActiveRecord integration" do
         expect(Isolator).not_to receive(:warn).with("Trying to finalize an untracked transaction")
 
         subscriber.finish("transaction.active_record", "transaction-id", {connection: ar_class.connection})
+        subscriber.finish("sql.active_record", "sql-id", {sql: "ROLLBACK", connection: ar_class.connection})
 
         expect(Isolator).to_not be_within_transaction
+        expect(subscriber.stacks).to be_empty
       end
     end
 

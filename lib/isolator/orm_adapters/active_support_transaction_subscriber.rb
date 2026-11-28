@@ -44,11 +44,12 @@ module Isolator
 
           if finish_event?(payload[:sql])
             connection_id = extract_connection_id(payload)
-            stack = stacks[connection_id]
+            # Don't add an empty stack for a transaction we didn't track
+            stack = stacks.fetch(connection_id, nil)
 
             # Decrement only if the transaction was started in the raw mode,
             # otherwise we should wait for the "transaction" event
-            if stack.last == :raw
+            if stack&.last == :raw
               stack.pop
               stacks.delete(connection_id) if stack.empty?
 
@@ -59,9 +60,9 @@ module Isolator
 
         if event.start_with?("transaction.")
           connection_id = extract_transaction_connection_id(payload)
-          stack = stacks[connection_id]
+          stack = stacks.fetch(connection_id, nil)
 
-          if stack.last == :transaction
+          if stack&.last == :transaction
             stack.pop
             stacks.delete(connection_id) if stack.empty?
 
