@@ -15,6 +15,12 @@ describe "Rails transactional tests" do
 
       expect(output).to include("2 runs, 2 assertions, 0 failures, 0 errors")
     end
+
+    specify "tests after a test's fixture setup failed" do
+      output = run_minitest("transactional", name: "/test_setup_failure/")
+
+      expect(output).to include("2 runs, 2 assertions, 0 failures, 1 errors")
+    end
   end
 
   context "RSpec" do
@@ -40,6 +46,24 @@ describe "Rails transactional tests" do
       output = run_rspec("transactional", tag: "multi")
 
       expect(output).to include("2 examples, 0 failures")
+    end
+
+    specify "tests after a test's fixture setup failed" do
+      output = run_rspec("transactional", tag: "setup_failure")
+
+      expect(output).to include("2 examples, 1 failure")
+    end
+
+    specify "multiple databases with concurrent transactions disallowed" do
+      output = run_rspec("transactional", tag: "concurrent_multi")
+
+      expect(output).to include("1 example, 0 failures")
+    end
+
+    specify "tests after a test removed a connection with an open transaction", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
+      output = run_rspec("transactional", tag: "removed_connection")
+
+      expect(output).to include("3 examples, 0 failures")
     end
   end
 end

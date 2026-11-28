@@ -24,6 +24,7 @@ module Isolator
             stack << :transaction
           else
             stack << :transaction
+            Isolator.track_active_record_connection!(connection_id)
             Isolator.incr_transactions!(connection_id)
           end
         end
@@ -37,16 +38,18 @@ module Isolator
 
             stack << :raw
 
+            Isolator.track_active_record_connection!(connection_id)
             Isolator.incr_transactions!(connection_id)
           end
 
           if finish_event?(payload[:sql])
             connection_id = extract_connection_id(payload)
-            stack = stacks[connection_id]
+            # Don't add an empty stack for a transaction we didn't track
+            stack = stacks.fetch(connection_id, nil)
 
             # Decrement only if the transaction was started in the raw mode,
             # otherwise we should wait for the "transaction" event
-            if stack.last == :raw
+            if stack&.last == :raw
               stack.pop
               stacks.delete(connection_id) if stack.empty?
 
@@ -57,9 +60,9 @@ module Isolator
 
         if event.start_with?("transaction.")
           connection_id = extract_transaction_connection_id(payload)
-          stack = stacks[connection_id]
+          stack = stacks.fetch(connection_id, nil)
 
-          if stack.last == :transaction
+          if stack&.last == :transaction
             stack.pop
             stacks.delete(connection_id) if stack.empty?
 
@@ -75,10 +78,19 @@ module Isolator
       end
     end
 
-    def self.subscribe!(event = "transaction.active_record", sql_event = "sql.active_record")
-      subscriber = Subscriber.new
-      ::ActiveSupport::Notifications.subscribe(event, subscriber)
-      ::ActiveSupport::Notifications.subscribe(sql_event, subscriber)
+    class << self
+      attr_reader :subscriber
+
+      def subscribe!(event = "transaction.active_record", sql_event = "sql.active_record")
+        @subscriber = Subscriber.new
+        ::ActiveSupport::Notifications.subscribe(event, subscriber)
+        ::ActiveSupport::Notifications.subscribe(sql_event, subscriber)
+      end
+
+      # Drops the transaction stack of a connection that was removed with its transactions open
+      def forget_connection(connection_id)
+        subscriber&.stacks&.delete(connection_id)
+      end
     end
   end
 end
