@@ -46,3 +46,32 @@ class IsolatorNonTransactionalTest < ActiveSupport::TestCase
     assert true
   end
 end
+
+class IsolatorFixtureSetupFailureTest < ActiveSupport::TestCase
+  self.use_transactional_tests = true if respond_to?(:use_transactional_tests)
+  self.use_transactional_fixtures = true if respond_to?(:use_transactional_fixtures)
+
+  def self.test_order
+    :alpha
+  end
+
+  def load_fixtures(*)
+    raise "Fixture setup failed" if name == "test_setup_failure_a_fails_in_setup"
+
+    super
+  end
+
+  def test_setup_failure_a_fails_in_setup
+    assert true
+  end
+
+  def test_setup_failure_b_keeps_the_threshold
+    assert_equal 2, Isolator.default_threshold
+    assert_raises(Isolator::BackgroundJobError) do
+      User.transaction do
+        User.first
+        ActiveJobWorker.perform_later
+      end
+    end
+  end
+end

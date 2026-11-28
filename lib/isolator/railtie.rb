@@ -7,14 +7,31 @@ module Isolator
       # so the wrapper transactions never reach them: with several databases, they would otherwise
       # trigger the isolation callbacks, e.g., the concurrent transactions check
       def setup_fixtures(*)
-        Isolator.incr_thresholds! if run_in_transaction?
+        if run_in_transaction?
+          Isolator.incr_thresholds!
+          @isolator_thresholds_raised = true
+        end
+
         super
+      rescue Exception # rubocop:disable Lint/RescueException
+        # rspec-rails doesn't call teardown_fixtures when the setup fails
+        lower_isolator_thresholds!
+        raise
       end
 
       def teardown_fixtures(*)
         super
       ensure
-        Isolator.decr_thresholds! if run_in_transaction?
+        lower_isolator_thresholds!
+      end
+
+      private
+
+      def lower_isolator_thresholds!
+        return unless @isolator_thresholds_raised
+
+        @isolator_thresholds_raised = false
+        Isolator.decr_thresholds!
       end
     end
 

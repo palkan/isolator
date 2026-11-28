@@ -87,6 +87,31 @@ describe "use_transactional_tests=true" do
   end
 
   # The groups run in the order they're defined
+  context "when a test's fixture setup fails", :setup_failure do
+    context "with a failing setup" do
+      def load_fixtures(*)
+        raise "Fixture setup failed"
+      end
+
+      it "fails in the fixture setup" do
+        expect(true).to eq true
+      end
+    end
+
+    context "afterwards" do
+      it "keeps the transactional tests' threshold" do
+        expect(Isolator.default_threshold).to eq(2)
+        expect do
+          User.transaction do
+            User.first
+            ActiveJobWorker.perform_later
+          end
+        end.to raise_error(Isolator::BackgroundJobError)
+      end
+    end
+  end
+
+  # The groups run in the order they're defined
   context "when a test removes a connection with an open transaction", :removed_connection do
     before(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = true }
     after(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = false }

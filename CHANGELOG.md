@@ -10,6 +10,8 @@
 
 - Raise the thresholds before transactional tests open their transactions, so the wrapper transactions don't trigger the isolation callbacks (e.g., `ConcurrentTransactionError` with multiple databases and `disallow_per_thread_concurrent_transactions`). ([@mhenrixon][])
 
+  The thresholds are also kept balanced when a test's fixture setup fails: Minitest used to lower thresholds that were never raised.
+
 - Fix `LoadError` when `ROM::SQL` Active Support instrumentation is loaded before Isolator. ([@viralpraxis][])
 
 - Fix `database_cleaner` support lowering the threshold of a different connection than the one it raised it on, when the connection gets replaced mid-test. ([@ngan][])
