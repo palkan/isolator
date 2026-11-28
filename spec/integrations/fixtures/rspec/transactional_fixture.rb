@@ -68,4 +68,17 @@ describe "use_transactional_tests=true" do
       end
     end
   end
+
+  context "with multiple databases and concurrent transactions disallowed", :concurrent_multi do
+    before(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = true }
+    after(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = false }
+
+    it "doesn't treat the tests' transactions as concurrent" do
+      User.first
+      Post.first
+
+      expect(Isolator).not_to be_within_transaction
+      expect { ActiveJobWorker.perform_later }.not_to raise_error
+    end
+  end
 end

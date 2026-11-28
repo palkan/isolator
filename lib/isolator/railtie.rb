@@ -3,18 +3,18 @@
 module Isolator
   class Railtie < ::Rails::Railtie # :nodoc:
     module TestFixtures
+      # Raise the thresholds before the fixture transactions open (and lower them after they close),
+      # so the wrapper transactions never reach them: with several databases, they would otherwise
+      # trigger the isolation callbacks, e.g., the concurrent transactions check
       def setup_fixtures(*)
+        Isolator.incr_thresholds! if run_in_transaction?
         super
-        return unless run_in_transaction?
-
-        Isolator.incr_thresholds!
       end
 
       def teardown_fixtures(*)
-        if run_in_transaction?
-          Isolator.decr_thresholds!
-        end
         super
+      ensure
+        Isolator.decr_thresholds! if run_in_transaction?
       end
     end
 

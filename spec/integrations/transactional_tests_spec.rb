@@ -41,5 +41,11 @@ describe "Rails transactional tests" do
 
       expect(output).to include("2 examples, 0 failures")
     end
+
+    specify "multiple databases with concurrent transactions disallowed" do
+      output = run_rspec("transactional", tag: "concurrent_multi")
+
+      expect(output).to include("1 example, 0 failures")
+    end
   end
 end
