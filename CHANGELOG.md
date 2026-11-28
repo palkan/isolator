@@ -2,6 +2,12 @@
 
 ## master
 
+- Drop the transaction count of an ActiveRecord connection that was removed with an open transaction (e.g., by `remove_connection` in a transactional test). ([@mhenrixon][])
+
+  ActiveRecord drops the transaction without emitting its finish event, so later tests on the same thread looked like they were inside a transaction, and `disallow_per_thread_concurrent_transactions` treated the removed connection as an open one. Now `Isolator.within_transaction?` and `Isolator.all_transactions` ignore the counts of ActiveRecord connections no pool holds anymore (Rails 7.1+).
+
+  Fixes [#116](https://github.com/palkan/isolator/issues/116).
+
 - Raise the thresholds before transactional tests open their transactions, so the wrapper transactions don't trigger the isolation callbacks (e.g., `ConcurrentTransactionError` with multiple databases and `disallow_per_thread_concurrent_transactions`). ([@mhenrixon][])
 
 - Fix `LoadError` when `ROM::SQL` Active Support instrumentation is loaded before Isolator. ([@viralpraxis][])

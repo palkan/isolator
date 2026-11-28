@@ -237,4 +237,101 @@ describe "ActiveRecord integration" do
       expect(Isolator).to_not be_within_transaction
     end
   end
+
+  # Removing a connection drops its open transaction without emitting the finish event,
+  # which used to leave the counted transaction open forever (https://github.com/palkan/isolator/issues/116)
+  context "when a connection is removed with an open transaction", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
+    before do
+      stub_const("RemovableRecord", Class.new(ActiveRecord::Base) { self.abstract_class = true })
+    end
+
+    after do
+      RemovableRecord.remove_connection if RemovableRecord.connection_handler.connected?(RemovableRecord.connection_specification_name)
+    end
+
+    # Like a transactional test pinning a pool established mid-test
+    def open_and_remove_connection
+      RemovableRecord.establish_connection(adapter: "sqlite3", database: ":memory:")
+      connection = RemovableRecord.connection
+      connection.begin_transaction(joinable: false, _lazy: false)
+      connection_id = connection.object_id
+
+      expect(Isolator.current_transactions(connection_id)).to eq(1)
+
+      RemovableRecord.remove_connection
+
+      connection_id
+    end
+
+    it "drops the count of the removed connection" do
+      connection_id = open_and_remove_connection
+
+      expect(Isolator.all_transactions).not_to have_key(connection_id)
+      expect(Isolator).to_not be_within_transaction
+      expect(Isolator::ActiveSupportTransactionSubscriber.subscriber.stacks).not_to have_key(connection_id)
+    end
+
+    it "doesn't raise on a transaction to another database with concurrent transactions disallowed" do
+      Isolator.config.disallow_per_thread_concurrent_transactions = true
+
+      open_and_remove_connection
+
+      expect do
+        User.transaction { User.first }
+      end.not_to raise_error
+    end
+
+    it "keeps the count of a live connection" do
+      User.transaction do
+        User.first
+
+        connection_id = open_and_remove_connection
+
+        expect(Isolator.all_transactions).to eq(User.connection.object_id => 1)
+        expect(Isolator.all_transactions).not_to have_key(connection_id)
+        expect(Isolator).to be_within_transaction
+        expect { ActiveJobWorker.perform_later }.to raise_error(Isolator::BackgroundJobError)
+      end
+    end
+
+    it "keeps the counts of live connections to two databases" do
+      Post.transaction do
+        Post.first
+
+        User.transaction do
+          User.first
+
+          open_and_remove_connection
+
+          expect(Isolator.all_transactions).to eq(User.connection.object_id => 1, Post.connection.object_id => 1)
+          expect(Isolator).to be_within_transaction
+          expect { ActiveJobWorker.perform_later }.to raise_error(Isolator::BackgroundJobError)
+        end
+      end
+    end
+
+    it "keeps the counts of connections ActiveRecord doesn't own" do
+      Isolator.incr_transactions!("rom-connection")
+
+      open_and_remove_connection
+
+      expect(Isolator.all_transactions).to eq("rom-connection" => 1)
+      expect(Isolator).to be_within_transaction
+    end
+
+    it "calls no callbacks when dropping a count below its threshold" do
+      Isolator.incr_thresholds!
+
+      expect(Isolator).not_to receive(:start!)
+      expect(Isolator).not_to receive(:finish!)
+      expect(Isolator).not_to receive(:notify!)
+
+      connection_id = open_and_remove_connection
+
+      expect(Isolator).to_not be_within_transaction
+      expect(Isolator.all_transactions).not_to have_key(connection_id)
+    ensure
+      Isolator.decr_thresholds!
+    end
+  end
 end

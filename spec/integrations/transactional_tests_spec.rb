@@ -47,5 +47,11 @@ describe "Rails transactional tests" do
 
       expect(output).to include("1 example, 0 failures")
     end
+
+    specify "tests after a test removed a connection with an open transaction", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
+      output = run_rspec("transactional", tag: "removed_connection")
+
+      expect(output).to include("3 examples, 0 failures")
+    end
   end
 end

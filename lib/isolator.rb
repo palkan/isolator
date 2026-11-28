@@ -95,6 +95,7 @@ module Isolator
     end
 
     def all_transactions
+      prune_removed_connections!
       state[:transactions] || {}
     end
 
@@ -169,16 +170,29 @@ module Isolator
 
       finish! if current_depth == (threshold - 1)
 
-      state[:transactions].delete(connection_id) if state[:transactions][connection_id].zero?
+      if state[:transactions][connection_id].zero?
+        state[:transactions].delete(connection_id)
+        state[:active_record_connection_ids]&.delete(connection_id)
+      end
 
       debug!("Transaction closed for connection #{connection_id} (total: #{state[:transactions].fetch(connection_id, 0)}, threshold: #{state[:thresholds]&.[](connection_id) || default_threshold})")
     end
 
+    # Marks a connection as owned by ActiveRecord, so its count is dropped once no pool holds it
+    def track_active_record_connection!(connection_id)
+      return if connection_id.nil? || connection_id == 0
+
+      (state[:active_record_connection_ids] ||= {})[connection_id] = true
+    end
+
     def clear_transactions!
       state[:transactions]&.clear
+      state[:active_record_connection_ids]&.clear
     end
 
     def within_transaction?
+      prune_removed_connections!
+
       state[:transactions]&.each do |connection_id, transaction_count|
         return true if transaction_count >= connection_threshold(connection_id)
       end
@@ -214,6 +228,36 @@ module Isolator
     private
 
     attr_accessor :state
+
+    # ActiveRecord drops the open transactions of a removed connection (e.g., `remove_connection`)
+    # without emitting their finish events, so their counts would never go down.
+    # A connection no pool holds can't have an open transaction, so its count is dropped silently.
+    def prune_removed_connections!
+      transactions = state[:transactions]
+      return if transactions.nil? || transactions.empty?
+
+      tracked = state[:active_record_connection_ids]
+      return if tracked.nil? || tracked.empty?
+
+      live = live_active_record_connection_ids
+
+      tracked.keys.each do |connection_id|
+        next if live.include?(connection_id)
+
+        tracked.delete(connection_id)
+        next unless transactions.delete(connection_id)
+
+        ::Isolator::ActiveSupportTransactionSubscriber.forget_connection(connection_id) if defined?(::Isolator::ActiveSupportTransactionSubscriber)
+
+        debug!("Transaction count dropped for removed connection #{connection_id}")
+      end
+    end
+
+    def live_active_record_connection_ids
+      ::ActiveRecord::Base.connection_handler.connection_pool_list(:all).each_with_object({}) do |pool, ids|
+        pool.connections.each { |connection| ids[connection.object_id] = true }
+      end
+    end
 
     def debug!(msg)
       return unless debug_enabled

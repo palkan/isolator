@@ -11,6 +11,10 @@ RSpec.configure do |config|
   config.use_transactional_fixtures = true
 end
 
+class RemovableRecord < ActiveRecord::Base
+  self.abstract_class = true
+end
+
 describe "use_transactional_tests=true" do
   context "nested transactions", :nested do
     it "doesn't raise when no transaction within example" do
@@ -79,6 +83,42 @@ describe "use_transactional_tests=true" do
 
       expect(Isolator).not_to be_within_transaction
       expect { ActiveJobWorker.perform_later }.not_to raise_error
+    end
+  end
+
+  # The groups run in the order they're defined
+  context "when a test removes a connection with an open transaction", :removed_connection do
+    before(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = true }
+    after(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = false }
+
+    # Transactional tests open a transaction on a pool established mid-test,
+    # and removing that connection drops the transaction without a finish event
+    context "with a second database" do
+      it "connects and removes it" do
+        RemovableRecord.establish_connection(adapter: "sqlite3", database: ":memory:")
+        expect(Isolator.current_transactions(RemovableRecord.connection.object_id)).to eq(1)
+
+        RemovableRecord.remove_connection
+      end
+    end
+
+    context "without transactional tests" do
+      self.use_transactional_tests = false
+
+      it "is outside a transaction" do
+        expect(Isolator.all_transactions).to be_empty
+        expect(Isolator).not_to be_within_transaction
+        expect { ActiveJobWorker.perform_later }.not_to raise_error
+        expect { User.transaction { User.first } }.not_to raise_error
+      end
+    end
+
+    context "with transactional tests" do
+      it "opens the test's transaction on one database" do
+        User.first
+
+        expect { ActiveJobWorker.perform_later }.not_to raise_error
+      end
     end
   end
 end
