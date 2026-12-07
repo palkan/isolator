@@ -111,20 +111,29 @@ module Isolator
 
     def incr_thresholds!
       self.default_threshold += 1
-      debug!("Thresholds were incremented")
 
-      return unless state[:thresholds]
+      unless state[:thresholds]
+        debug!("Default threshold was incremented: #{default_threshold}")
+        return
+      end
 
       state[:thresholds].transform_values!(&:succ)
+
+      debug!("Thresholds were incremented: #{state[:thresholds]}, default: #{default_threshold}")
     end
 
     def decr_thresholds!
       self.default_threshold -= 1
-      debug!("Thresholds were decremented")
 
-      return unless state[:thresholds]
+      unless state[:thresholds]
+        debug!("Default threshold was decremented: #{default_threshold}")
+
+        return
+      end
 
       state[:thresholds].transform_values!(&:pred)
+
+      debug!("Thresholds were decremented: #{state[:thresholds]}, default #{default_threshold}")
     end
 
     def incr_transactions!(connection_id = default_connection_id.call)
@@ -137,7 +146,7 @@ module Isolator
         state[:thresholds][connection_id] = pending_threshold
       end
 
-      debug!("Transaction opened for connection #{connection_id} (total: #{state[:transactions][connection_id]}, threshold: #{state[:thresholds]&.fetch(connection_id, default_threshold)})")
+      debug!("Transaction opened for connection #{connection_id} (total: #{state[:transactions][connection_id]}, threshold: #{state[:thresholds]&.fetch(connection_id, default_threshold) || default_threshold})")
 
       current_depth = current_transactions(connection_id)
       threshold = connection_threshold(connection_id)
@@ -178,9 +187,16 @@ module Isolator
       state[:transactions]&.clear
     end
 
+    def drop_transaction!(connection_id)
+      current_transactions(connection_id).times { decr_transactions!(connection_id) }
+    end
+
     def within_transaction?
       state[:transactions]&.each do |connection_id, transaction_count|
-        return true if transaction_count >= connection_threshold(connection_id)
+        if transaction_count >= connection_threshold(connection_id)
+          debug!("Within transaction #{connection_id} (total: #{transaction_count}, threshold: #{connection_threshold(connection_id)})")
+          return true
+        end
       end
       false
     end

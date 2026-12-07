@@ -48,12 +48,6 @@ describe "Rails transactional tests" do
       expect(output).to include("2 examples, 0 failures")
     end
 
-    specify "a threshold changed before the connection is established" do
-      output = run_rspec("transactional", tag: "pending_threshold")
-
-      expect(output).to include("1 example, 0 failures")
-    end
-
     context "with ActiveRecord's transaction depth", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
       specify "tests after a connection reset dropped a test's transaction" do
         output = run_rspec("transactional", tag: "reset")

@@ -27,6 +27,12 @@ module Isolator
             Isolator.incr_transactions!(connection_id)
           end
         end
+
+        if event == "!transaction_reset.isolator"
+          connection_id = extract_transaction_connection_id(payload)
+          stacks.delete(connection_id)
+          Isolator.drop_transaction!(connection_id)
+        end
       end
 
       def finish(event, id, payload)
@@ -79,6 +85,7 @@ module Isolator
       subscriber = Subscriber.new
       ::ActiveSupport::Notifications.subscribe(event, subscriber)
       ::ActiveSupport::Notifications.subscribe(sql_event, subscriber)
+      ::ActiveSupport::Notifications.subscribe("!transaction_reset.isolator", subscriber)
     end
   end
 end

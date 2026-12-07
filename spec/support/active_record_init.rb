@@ -37,9 +37,19 @@ DB_CONFIG =
 # NOTE: We start with the second one to create its schema and then establish the primary connection
 require "fileutils"
 
-FILE_DB = File.join(__dir__, "../../tmp/testdb2")
-FileUtils.mkdir_p(File.join(__dir__, "../../tmp/"))
-DB_CONFIG_POSTS = {adapter: "sqlite3", database: FILE_DB}
+DB_CONFIG_POSTS = if ENV["DB"] == "postgres"
+  config2 = ActiveRecord::DatabaseConfigurations::UrlConfig.new(
+    "test",
+    "primary",
+    ENV.fetch("POSTGRES_URL"),
+    {"database" => ENV.fetch("DB_NAME", "isolator_test2")}
+  )
+  config2.configuration_hash
+else
+  FILE_DB = File.join(__dir__, "../../tmp/testdb2")
+  FileUtils.mkdir_p(File.join(__dir__, "../../tmp/"))
+  {adapter: "sqlite3", database: FILE_DB}
+end
 
 Dir.glob(File.expand_path("tmp/testdb2*", __dir__)).each do |path|
   File.delete(path)
