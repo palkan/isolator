@@ -73,6 +73,12 @@ describe "Rails transactional tests" do
         expect(output).to include("4 examples, 0 failures")
       end
 
+      specify "server threads sharing the test's connections, like in system tests" do
+        output = run_rspec("transactional", tag: "server_thread")
+
+        expect(output).to include("6 examples, 0 failures")
+      end
+
       specify "tests after a connection is disconnected within a test's transaction" do
         output = run_rspec("transactional", tag: "remove")
 

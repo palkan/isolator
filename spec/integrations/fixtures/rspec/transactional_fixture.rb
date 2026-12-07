@@ -11,6 +11,43 @@ RSpec.configure do |config|
   config.use_transactional_fixtures = true
 end
 
+# Emulates a Puma thread in system tests: a long-lived thread sharing the test's (pinned) connections
+class ServerThread
+  def initialize
+    @queue = Queue.new
+    @thread = Thread.new do
+      loop do
+        block, result = @queue.pop
+        break unless block
+
+        result << begin
+          [:ok, block.call]
+        rescue Exception => e # rubocop:disable Lint/RescueException
+          [:error, e]
+        end
+      end
+    end
+  end
+
+  def run(&block)
+    result = Queue.new
+    @queue << [block, result]
+    status, value = result.pop
+    raise value if status == :error
+
+    value
+  end
+
+  def stop
+    @queue << nil
+    @thread.join
+  end
+end
+
+class LateRecord < ActiveRecord::Base
+  self.abstract_class = true
+end
+
 describe "use_transactional_tests=true" do
   context "nested transactions", :nested do
     it "doesn't raise when no transaction within example" do
@@ -153,6 +190,57 @@ describe "use_transactional_tests=true" do
       Post.first
 
       expect { ActiveJobWorker.perform_later }.not_to raise_error
+    end
+  end
+
+  # The examples run in the order they're defined, and share the server thread (like Puma reuses its threads)
+  context "with a server thread sharing the test's connections, like in system tests", :server_thread do
+    before(:context) { @server = ServerThread.new }
+    after(:context) { @server.stop }
+
+    it "raises within a transaction on the server thread" do
+      expect do
+        @server.run do
+          User.transaction do
+            User.first
+            ActiveJobWorker.perform_later
+          end
+        end
+      end.to raise_error(Isolator::BackgroundJobError)
+    end
+
+    it "doesn't raise outside of a transaction on the server thread" do
+      expect do
+        @server.run do
+          User.first
+          ActiveJobWorker.perform_later
+        end
+      end.not_to raise_error
+    end
+
+    # https://github.com/palkan/isolator/issues/78
+    it "establishes a connection on the server thread" do
+      @server.run do
+        LateRecord.establish_connection(adapter: "sqlite3", database: ":memory:")
+        LateRecord.lease_connection.execute("SELECT 1")
+      end
+    end
+
+    it "resets a dirty connection on the server thread" do
+      Post.first
+      @server.run { Post.connection.reconnect!(restore_transactions: true) }
+    end
+
+    context "without transactional tests" do
+      self.use_transactional_tests = false
+
+      it "doesn't raise on the server thread" do
+        expect { @server.run { ActiveJobWorker.perform_later } }.not_to raise_error
+      end
+
+      it "doesn't raise on the test thread" do
+        expect { ActiveJobWorker.perform_later }.not_to raise_error
+      end
     end
   end
 end
