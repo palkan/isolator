@@ -3,18 +3,34 @@
 module Isolator
   class Railtie < ::Rails::Railtie # :nodoc:
     module TestFixtures
+      # Raise the thresholds before the test's transactions open and rollback them after they close,
+      # so the transactions don't reach the thresholds (and don't trigger the isolation callbacks)
       def setup_fixtures(*)
-        super
-        return unless run_in_transaction?
+        if run_in_transaction?
+          Isolator.incr_thresholds!
+          @isolator_thresholds_raised = true
+        end
 
-        Isolator.incr_thresholds!
+        super
+      rescue Exception # rubocop:disable Lint/RescueException
+        # rspec-rails doesn't call teardown_fixtures when the setup fails (Minitest does)
+        isolator_rollback_thresholds!
+        raise
       end
 
       def teardown_fixtures(*)
-        if run_in_transaction?
-          Isolator.decr_thresholds!
-        end
         super
+      ensure
+        isolator_rollback_thresholds!
+      end
+
+      private
+
+      def isolator_rollback_thresholds!
+        return unless @isolator_thresholds_raised
+
+        @isolator_thresholds_raised = false
+        Isolator.decr_thresholds!
       end
     end
 

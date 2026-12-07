@@ -69,6 +69,54 @@ describe "use_transactional_tests=true" do
     end
   end
 
+  context "with multiple databases and concurrent transactions disallowed", :concurrent_multi do
+    before(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = true }
+    after(:context) { Isolator.config.disallow_per_thread_concurrent_transactions = false }
+
+    it "doesn't treat the tests' transactions as concurrent" do
+      User.first
+      Post.first
+
+      expect(Isolator).not_to be_within_transaction
+      expect { ActiveJobWorker.perform_later }.not_to raise_error
+    end
+
+    it "raises on real transactions to two databases" do
+      expect do
+        User.transaction do
+          User.first
+
+          Post.transaction { Post.first }
+        end
+      end.to raise_error(Isolator::ConcurrentTransactionError)
+    end
+  end
+
+  # The groups run in the order they're defined
+  context "when a test's fixture setup fails", :setup_failure do
+    context "with a failing setup" do
+      def load_fixtures(*)
+        raise "Fixture setup failed"
+      end
+
+      it "fails in the fixture setup" do
+        expect(true).to eq true
+      end
+    end
+
+    context "afterwards" do
+      it "keeps the transactional tests' threshold" do
+        expect(Isolator.default_threshold).to eq(2)
+        expect do
+          User.transaction do
+            User.first
+            ActiveJobWorker.perform_later
+          end
+        end.to raise_error(Isolator::BackgroundJobError)
+      end
+    end
+  end
+
   context "when a connection reset drops a test's transaction", :reset do
     it "resets a non-dirty connection" do
       Post.connection.reconnect!(restore_transactions: true)
