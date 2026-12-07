@@ -10,6 +10,7 @@ require "isolator/ignorer"
 
 require "isolator/callbacks"
 require "isolator/isolate"
+require "isolator/transaction_manager"
 
 require "isolator/ext/thread_fetch"
 
@@ -17,24 +18,12 @@ require "isolator/ext/thread_fetch"
 module Isolator
   using Isolator::ThreadFetch
 
-  class ThreadStateProxy
-    attr_reader :prefix
-
-    def initialize(prefix = "isolator_")
-      @prefix = prefix
-    end
-
-    def [](key)
-      Thread.current[:"#{prefix}#{key}"]
-    end
-
-    def []=(key, value)
-      Thread.current[:"#{prefix}#{key}"] = value
-    end
-  end
-
   class << self
-    attr_accessor :default_threshold, :default_connection_id
+    attr_accessor :default_connection_id
+
+    def manager
+      @manager ||= TransactionManager.new
+    end
 
     def config
       @config ||= Configuration.new
@@ -82,119 +71,111 @@ module Isolator
       res
     end
 
+    def default_threshold
+      manager.thresholds.default
+    end
+
+    def default_threshold=(val)
+      manager.thresholds.default = val
+    end
+
     def transactions_threshold=(val)
       set_connection_threshold(val)
     end
 
-    def transactions_threshold(connection_id = default_connection_id.call)
-      connection_threshold(connection_id)
-    end
-
-    def current_transactions(connection_id = default_connection_id.call)
-      state[:transactions]&.[](connection_id) || 0
+    def current_transactions
+      manager.transactions.local.to_h
     end
 
     def all_transactions
-      state[:transactions] || {}
+      manager.transactions.to_h
     end
 
-    def connection_threshold(connection_id)
-      state[:thresholds]&.[](connection_id) || default_threshold
+    def connection_threshold(connection_id = default_connection_id.call)
+      manager.thresholds[connection_id]
     end
+
+    alias_method :transactions_threshold, :connection_threshold
 
     def set_connection_threshold(val, connection_id = default_connection_id.call)
-      state[:thresholds] ||= Hash.new { |h, k| h[k] = Isolator.default_threshold }
-      state[:thresholds][connection_id] = val
+      manager.thresholds[connection_id] = val
 
       debug!("Threshold value was changed for connection #{connection_id}: #{val}")
     end
 
     def incr_thresholds!
-      self.default_threshold += 1
+      manager.thresholds.incr!(:default)
+      manager.thresholds.incr!(:all)
 
-      unless state[:thresholds]
-        debug!("Default threshold was incremented: #{default_threshold}")
-        return
-      end
-
-      state[:thresholds].transform_values!(&:succ)
-
-      debug!("Thresholds were incremented: #{state[:thresholds]}, default: #{default_threshold}")
+      debug!("Thresholds were incremented: #{manager.thresholds}, default: #{manager.thresholds.default}")
     end
 
     def decr_thresholds!
-      self.default_threshold -= 1
+      manager.thresholds.decr!(:default)
+      manager.thresholds.decr!(:all)
 
-      unless state[:thresholds]
-        debug!("Default threshold was decremented: #{default_threshold}")
-
-        return
-      end
-
-      state[:thresholds].transform_values!(&:pred)
-
-      debug!("Thresholds were decremented: #{state[:thresholds]}, default #{default_threshold}")
+      debug!("Thresholds were decremented: #{manager.thresholds}, default: #{manager.thresholds.default}")
     end
 
     def incr_transactions!(connection_id = default_connection_id.call)
-      state[:transactions] ||= Hash.new { |h, k| h[k] = 0 }
-      state[:transactions][connection_id] += 1
+      manager.transactions.incr!(connection_id)
 
       # Workaround to track threshold changes made before opening a connection
-      pending_threshold = state[:thresholds]&.delete(0)
+      pending_threshold = manager.thresholds.delete(0)
       if pending_threshold
-        state[:thresholds][connection_id] = pending_threshold
+        manager.thresholds[connection_id] = pending_threshold
       end
 
-      debug!("Transaction opened for connection #{connection_id} (total: #{state[:transactions][connection_id]}, threshold: #{state[:thresholds]&.fetch(connection_id, default_threshold) || default_threshold})")
+      current_depth = manager.transactions[connection_id]
+      current_threshold = manager.thresholds[connection_id]
 
-      current_depth = current_transactions(connection_id)
-      threshold = connection_threshold(connection_id)
+      debug!("Transaction opened for connection #{connection_id} (total: #{current_depth}, threshold: #{current_threshold})")
 
-      start! if current_depth == threshold
-      if current_depth >= threshold
-        event = {connection_id: connection_id, depth: current_depth - threshold + 1}.freeze
+      start! if current_depth == current_threshold
+      if current_depth >= current_threshold
+        event = {connection_id: connection_id, depth: current_depth - current_threshold + 1}.freeze
         notify!(:begin, event)
       end
     end
 
     def decr_transactions!(connection_id = default_connection_id.call)
-      current = state[:transactions]&.[](connection_id) || 0
+      current_depth = manager.transactions[connection_id]
 
-      if current <= 0
+      if current_depth <= 0
         warn "Trying to finalize an untracked transaction"
         return
       end
 
-      state[:transactions][connection_id] -= 1
+      manager.transactions.decr!(connection_id)
 
-      current_depth = current_transactions(connection_id)
-      threshold = connection_threshold(connection_id)
+      current_depth = manager.transactions[connection_id]
+      current_threshold = manager.thresholds[connection_id]
 
-      if current_depth >= threshold - 1
-        event = {connection_id: connection_id, depth: current_depth - threshold + 1}.freeze
+      if current_depth >= current_threshold - 1
+        event = {connection_id: connection_id, depth: current_depth - current_threshold + 1}.freeze
         notify!(:end, event)
       end
 
-      finish! if current_depth == (threshold - 1)
+      finish! if current_depth == (current_threshold - 1)
 
-      state[:transactions].delete(connection_id) if state[:transactions][connection_id].zero?
-
-      debug!("Transaction closed for connection #{connection_id} (total: #{state[:transactions].fetch(connection_id, 0)}, threshold: #{state[:thresholds]&.[](connection_id) || default_threshold})")
+      debug!("Transaction closed for connection #{connection_id} (total: #{current_depth}, threshold: #{current_threshold})")
     end
 
     def clear_transactions!
-      state[:transactions]&.clear
+      manager.transactions.clear
     end
 
     def drop_transaction!(connection_id)
-      current_transactions(connection_id).times { decr_transactions!(connection_id) }
+      manager.transactions[connection_id].times do
+        decr_transactions!(connection_id)
+      end
     end
 
     def within_transaction?
-      state[:transactions]&.each do |connection_id, transaction_count|
-        if transaction_count >= connection_threshold(connection_id)
-          debug!("Within transaction #{connection_id} (total: #{transaction_count}, threshold: #{connection_threshold(connection_id)})")
+      manager.transactions.local.each do |connection_id, transaction_count|
+        threshold = manager.thresholds[connection_id]
+        if transaction_count >= threshold
+          debug!("Within transaction #{connection_id} (total: #{transaction_count}, threshold: #{threshold})")
           return true
         end
       end
