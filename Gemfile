@@ -4,6 +4,8 @@ source "https://rubygems.org"
 
 gem "debug", platform: :mri
 
+gem "openssl"
+
 gemspec
 
 eval_gemfile "gemfiles/rubocop.gemfile"
