@@ -46,3 +46,24 @@ class IsolatorNonTransactionalTest < ActiveSupport::TestCase
     assert true
   end
 end
+
+class IsolatorConnectionResetTest < ActiveSupport::TestCase
+  self.use_transactional_tests = true if respond_to?(:use_transactional_tests)
+  self.use_transactional_fixtures = true if respond_to?(:use_transactional_fixtures)
+
+  def self.test_order
+    :alpha
+  end
+
+  def test_reset_a_resets_a_dirty_connection
+    Post.first
+    Post.connection.reconnect!(restore_transactions: true)
+    assert true
+  end
+
+  def test_reset_b_doesnt_raise_in_the_next_test
+    Post.first
+    ActiveJobWorker.perform_later
+    assert true
+  end
+end
