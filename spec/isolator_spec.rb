@@ -15,6 +15,31 @@ describe Isolator do
     end
   end
 
+  # ActiveSupport::IsolatedExecutionState is available since Rails 7.0
+  describe "execution context", skip: !defined?(ActiveSupport::IsolatedExecutionState) do
+    around do |ex|
+      was = ActiveSupport::IsolatedExecutionState.isolation_level
+      ex.run
+    ensure
+      described_class.clear_transactions!
+      ActiveSupport::IsolatedExecutionState.isolation_level = was
+    end
+
+    it "shares transactions between fibers of a thread with the :thread isolation level" do
+      ActiveSupport::IsolatedExecutionState.isolation_level = :thread
+      described_class.incr_transactions!
+
+      expect(Fiber.new { described_class.within_transaction? }.resume).to eq(true)
+    end
+
+    it "doesn't share transactions between fibers with the :fiber isolation level" do
+      ActiveSupport::IsolatedExecutionState.isolation_level = :fiber
+      described_class.incr_transactions!
+
+      expect(Fiber.new { described_class.within_transaction? }.resume).to eq(false)
+    end
+  end
+
   describe ".all_transactions" do
     it "drops a connection once its transactions are closed" do
       described_class.incr_transactions!
