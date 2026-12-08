@@ -2,6 +2,8 @@
 
 ## master
 
+## 1.3.0 (2026-12-08)
+
 - Introduced a _transaction manager_ to keep a **global** (not only per-thread) trackings of connection transactions and thresholds and classify wrapping and real transactions. ([@palkan][])
 
   That fixes, for example, system tests issues (where multiple threads shares the same connection but the thresholds were previously defined only within on thread).
