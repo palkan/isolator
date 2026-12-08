@@ -14,9 +14,7 @@ module Isolator
   Isolator.before_isolate do
     next unless Isolator.config.disallow_per_thread_concurrent_transactions?
 
-    isolated_connections = Isolator.current_transactions.count do |conn_id, depth|
-      depth >= Isolator.connection_threshold(conn_id)
-    end
+    isolated_connections = Isolator.current_transactions.count { |_conn_id, depth| depth > 0 }
 
     next unless isolated_connections > 1
 

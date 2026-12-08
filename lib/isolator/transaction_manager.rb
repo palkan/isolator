@@ -1,6 +1,18 @@
 # frozen_string_literal: true
 
 module Isolator
+  # A registered transaction (a snapshot taken at registration)
+  TransactionRegistration = Struct.new(:type, :connection_id, :owner, :depth, :threshold, keyword_init: true) do
+    def real?
+      type == :real
+    end
+
+    def full_depth
+      # The threshold includes the first real transaction, hence -1
+      depth + threshold - 1
+    end
+  end
+
   class ThreadStateProxy
     attr_reader :prefix
 
@@ -135,26 +147,13 @@ module Isolator
     end
   end
 
+  # Global map: all transactions (wrappers and real ones) per connection.
+  # Local map (per execution context): real transactions owned by the current context.
   class TransactionsMap < ConnMap
     def initialize
       super(0)
 
       @state = ThreadStateProxy.new("isolator_txns")
-    end
-
-    def incr!(conn_id)
-      super
-      local.incr!(conn_id)
-    end
-
-    def decr!(conn_id)
-      super
-      local.decr!(conn_id) if local.key?(conn_id)
-    end
-
-    def []=(id, val)
-      super
-      local[id] = val
     end
 
     def clear
@@ -163,7 +162,7 @@ module Isolator
     end
 
     def local
-      @state[:tx] ||= ConnMap.new(default)
+      @state[:tx] ||= ConnMap.new(0)
     end
   end
 
@@ -173,9 +172,46 @@ module Isolator
     attr_reader :thresholds, :transactions
 
     def initialize
-      @current = ThreadStateProxy.new
       @thresholds = ConnSyncMap.new(1)
       @transactions = TransactionsMap.new
+    end
+
+    # Counts a new transaction for the connection and classifies it:
+    # transactions below the threshold are wrappers, the rest are real and owned by the current context
+    def register(connection_id)
+      position = transactions.incr!(connection_id)
+      threshold = thresholds[connection_id]
+
+      if position < threshold
+        return TransactionRegistration.new(type: :wrapper, connection_id: connection_id, depth: 0, threshold: threshold)
+      end
+
+      owner = transactions.local
+      depth = owner.incr!(connection_id)
+
+      TransactionRegistration.new(type: :real, connection_id: connection_id, owner: owner, depth: depth, threshold: threshold)
+    end
+
+    # Builds a registration for the connection's last transaction when it wasn't tracked
+    # (i.e., adapters without a transaction stack): real if it's above the threshold, owned by the current context
+    def last_registration(connection_id)
+      position = transactions[connection_id]
+      threshold = thresholds[connection_id]
+
+      if position < threshold
+        return TransactionRegistration.new(type: :wrapper, connection_id: connection_id, depth: 0, threshold: threshold)
+      end
+
+      owner = transactions.local
+      TransactionRegistration.new(type: :real, connection_id: connection_id, owner: owner, depth: owner[connection_id], threshold: threshold)
+    end
+
+    # Uncounts the transaction. Returns the owner's remaining real transactions for the connection (nil for wrappers)
+    def unregister(registration)
+      transactions.decr!(registration.connection_id)
+      return unless registration.real?
+
+      registration.owner.decr!(registration.connection_id)
     end
   end
 end

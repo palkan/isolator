@@ -117,67 +117,61 @@ module Isolator
       debug!("Thresholds were decremented: #{manager.thresholds}, default: #{manager.thresholds.default}")
     end
 
+    # Registers a new transaction for the connection and returns its registration (see TransactionRegistration)
     def incr_transactions!(connection_id = default_connection_id.call)
-      manager.transactions.incr!(connection_id)
-
       # Workaround to track threshold changes made before opening a connection
       pending_threshold = manager.thresholds.delete(0)
       if pending_threshold
         manager.thresholds[connection_id] = pending_threshold
       end
 
-      current_depth = manager.transactions[connection_id]
-      current_threshold = manager.thresholds[connection_id]
+      reg = manager.register(connection_id)
 
-      debug!("Transaction opened for connection #{connection_id} (total: #{current_depth}, threshold: #{current_threshold})")
-
-      start! if current_depth == current_threshold
-      if current_depth >= current_threshold
-        event = {connection_id: connection_id, depth: current_depth - current_threshold + 1}.freeze
-        notify!(:begin, event)
+      unless reg.real?
+        debug!("Wrapper transaction opened for connection #{connection_id} (threshold: #{reg.threshold})")
+        return reg
       end
+
+      debug!("Transaction opened for connection #{connection_id} (depth: #{reg.depth}, full depth: #{reg.full_depth}, threshold: #{reg.threshold})")
+
+      start! if reg.depth == 1
+      notify!(:begin, {connection_id: connection_id, depth: reg.depth}.freeze)
+
+      reg
     end
 
-    def decr_transactions!(connection_id = default_connection_id.call)
-      current_depth = manager.transactions[connection_id]
-
-      if current_depth <= 0
+    # Unregisters the connection's last transaction (for adapters that don't keep registrations)
+    def decr_transactions!(connection_id = default_connection_id.call, reg = nil)
+      if manager.transactions[connection_id] <= 0
         warn "Trying to finalize an untracked transaction"
         return
       end
 
-      manager.transactions.decr!(connection_id)
+      reg ||= manager.last_registration(connection_id)
 
-      current_depth = manager.transactions[connection_id]
-      current_threshold = manager.thresholds[connection_id]
+      depth = manager.unregister(reg)
 
-      if current_depth >= current_threshold - 1
-        event = {connection_id: connection_id, depth: current_depth - current_threshold + 1}.freeze
-        notify!(:end, event)
+      unless reg.real?
+        debug!("Wrapper transaction closed for connection #{connection_id} (threshold: #{reg.threshold})")
+        return
       end
 
-      finish! if current_depth == (current_threshold - 1)
+      notify!(:end, {connection_id: connection_id, depth: depth}.freeze)
+      finish! if depth.zero?
 
-      debug!("Transaction closed for connection #{connection_id} (total: #{current_depth}, threshold: #{current_threshold})")
+      debug!("Transaction closed for connection #{connection_id} (depth: #{depth}, threshold: #{reg.threshold})")
     end
 
     def clear_transactions!
       manager.transactions.clear
     end
 
-    def drop_transaction!(connection_id)
-      manager.transactions[connection_id].times do
-        decr_transactions!(connection_id)
-      end
-    end
-
     def within_transaction?
-      manager.transactions.local.each do |connection_id, transaction_count|
-        threshold = manager.thresholds[connection_id]
-        if transaction_count >= threshold
-          debug!("Within transaction #{connection_id} (total: #{transaction_count}, threshold: #{threshold})")
-          return true
-        end
+      manager.transactions.local.each do |connection_id, real_depth|
+        next unless real_depth > 0
+
+        debug!("Within transaction #{connection_id} (real: #{real_depth})")
+        return true
       end
       false
     end
