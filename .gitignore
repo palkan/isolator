@@ -13,3 +13,4 @@ Gemfile.local*
 .rspec_status
 .idea
 *.sqlite3*
+*.local.md
