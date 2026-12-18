@@ -1,0 +1,20 @@
+---
+:request:
+  :host: "127.0.0.1"
+  :port: {{port}}
+  :query: /json
+  :headers:
+    content-type: text/json
+    accept-encoding: gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+    accept: "*/*"
+    user-agent: Ruby
+    connection: close
+  :body: '{"lang":"Ruby","author":"Matz"}'
+  :method: POST
+:response:
+  :status: 200
+  :headers:
+    content-type: text/json
+    content-length: '15'
+  :body: '{"status":"OK"}'
+  :timing: 0.0006

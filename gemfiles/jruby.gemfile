@@ -6,4 +6,4 @@ gem "rails", "~> 8.0.0"
 # Sidekiq 8.1.8 calls Ractor.current when creating a Redis pool, even in fake mode.
 gem "sidekiq", "!= 8.1.8"
 
-gemspec path: ".."
+gemspec name: "isolator", path: ".."

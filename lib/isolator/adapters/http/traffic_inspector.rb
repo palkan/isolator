@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-require "sniffer"
+require "traffic_inspector"
 
-# Disable Sniffer logger
-Sniffer::Config.defaults["logger"] = nil
+# Disable TrafficInspector logger
+TrafficInspector::Config.defaults["logger"] = nil
 
-Isolator.isolate :http, target: Sniffer.singleton_class,
+Isolator.isolate :http, target: TrafficInspector.singleton_class,
   method_name: :store,
   exception_class: Isolator::HTTPError,
   details_message: ->(_obj, args) {
@@ -15,11 +15,11 @@ Isolator.isolate :http, target: Sniffer.singleton_class,
 
 Isolator.before_isolate do
   next if Isolator.adapters.http.disabled?
-  Sniffer.enable!
+  TrafficInspector.enable!
 end
 
 Isolator.after_isolate do
   next if Isolator.adapters.http.disabled?
-  Sniffer.clear!
-  Sniffer.disable!
+  TrafficInspector.clear!
+  TrafficInspector.disable!
 end

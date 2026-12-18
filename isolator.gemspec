@@ -28,10 +28,10 @@ Gem::Specification.new do |spec|
 
   spec.require_paths = ["lib"]
 
-  # Sniffer requires these without declaring them as dependencies.
+  spec.add_runtime_dependency "anyway_config", "~> 2.0"
+  spec.add_runtime_dependency "dry-initializer", "~> 3.0"
   spec.add_runtime_dependency "benchmark"
   spec.add_runtime_dependency "logger"
-  spec.add_runtime_dependency "sniffer", ">= 0.5.0"
 
   spec.add_development_dependency "bundler", ">= 1.16"
   spec.add_development_dependency "rake", "~> 13.0"
@@ -51,4 +51,17 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "uniform_notifier"
   spec.add_development_dependency "webrick"
   spec.add_development_dependency "net-smtp"
+
+  spec.add_development_dependency "httpclient"
+  spec.add_development_dependency "ethon"
+  spec.add_development_dependency "typhoeus"
+  spec.add_development_dependency "em-http-request"
+  spec.add_development_dependency "excon"
+
+  # These HTTP clients use native extensions unavailable on JRuby.
+  unless defined?(JRUBY_VERSION)
+    spec.add_development_dependency "http"
+    spec.add_development_dependency "patron"
+    spec.add_development_dependency "curb"
+  end
 end

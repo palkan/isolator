@@ -1,0 +1,17 @@
+---
+:request:
+  :host: "127.0.0.1"
+  :port: {{port}}
+  :query: /data?lang=ruby
+  :headers:
+    user-agent: "Typhoeus - https://github.com/typhoeus/typhoeus"
+    expect: ""
+  :body: author=Matz
+  :method: :POST
+:response:
+  :status: 201
+  :headers:
+    content-type: text/html;charset=utf-8
+    content-length: '7'
+  :body: Created
+  :timing: 0.0006

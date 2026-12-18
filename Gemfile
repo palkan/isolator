@@ -6,7 +6,7 @@ gem "debug", platform: :mri
 
 gem "openssl", "< 4.1.0"
 
-gemspec
+gemspec name: "isolator"
 
 eval_gemfile "gemfiles/rubocop.gemfile"
 

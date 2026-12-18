@@ -20,5 +20,6 @@ inherit_from:
   - .rubocop/strict.yml
 
 AllCops:
+  TargetRubyVersion: 3.4
   NewCops: disable
   SuggestExtensions: false

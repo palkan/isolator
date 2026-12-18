@@ -1,0 +1,20 @@
+---
+:request:
+  :host: "127.0.0.1"
+  :port: {{port}}
+  :query: /data?lang=ruby
+  :headers:
+    accept-encoding: gzip;q=1.0,deflate;q=0.6,identity;q=0.3
+    accept: "*/*"
+    user-agent: Ruby
+    content-type: application/x-www-form-urlencoded
+    connection: close
+  :body: author=Matz
+  :method: POST
+:response:
+  :status: 201
+  :headers:
+    content-type: text/html;charset=utf-8
+    content-length: '7'
+  :body: Created
+  :timing: 0.0006

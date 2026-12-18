@@ -5,4 +5,4 @@ gem "sqlite3", "~> 2.0"
 gem "pg"
 gem "mysql2"
 
-gemspec path: ".."
+gemspec name: "isolator", path: ".."

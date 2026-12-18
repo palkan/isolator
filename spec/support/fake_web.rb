@@ -4,8 +4,16 @@ require "webrick"
 require "logger"
 
 module FakeWeb
+  def self.port
+    server.config[:Port]
+  end
+
   def self.url
-    "http://127.0.0.1:#{server.config[:Port]}/"
+    "http://127.0.0.1:#{port}"
+  end
+
+  def self.requests
+    @requests ||= Queue.new
   end
 
   def self.server
@@ -15,9 +23,23 @@ module FakeWeb
       Logger: Logger.new(IO::NULL),
       AccessLog: []
     ).tap do |server|
-      server.mount_proc "/" do |_, res|
-        res.status = 200
-        res.body = "OK"
+      server.mount_proc "/" do |req, res|
+        requests << req.request_method
+        res["content-type"] = "text/html;charset=utf-8"
+        case [req.request_method, req.path]
+        when ["GET", "/"]
+          res.status = 200
+          res.body = "OK"
+        when ["POST", "/data"]
+          res.status = 201
+          res.body = "Created"
+        when ["POST", "/json"]
+          res.status = 200
+          res["content-type"] = "text/json"
+          res.body = '{"status":"OK"}'
+        else
+          res.status = 404
+        end
       end
     end
   end

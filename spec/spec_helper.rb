@@ -15,6 +15,19 @@ require "sucker_punch"
 
 require "net/http"
 require "uri"
+require "json"
+require "base64"
+require "httpclient"
+require "jsonclient"
+require "typhoeus"
+require "ethon"
+require "em-http-request"
+require "excon"
+unless defined?(JRUBY_VERSION)
+  require "http"
+  require "patron"
+  require "curl"
+end
 
 begin
   require "debug" unless ENV["CI"] == "true"
@@ -46,10 +59,16 @@ RSpec.configure do |config|
     mocks.verify_partial_doubles = true
   end
 
+  config.before(enabled: true) do
+    TrafficInspector.enable!
+    allow_any_instance_of(TrafficInspector::DataItem::Response).to receive(:timing).and_return(0.0006)
+  end
+
   config.after do
     Isolator.remove_instance_variable(:@config) if
      Isolator.instance_variable_defined?(:@config)
 
     Isolator.clear_transactions!
+    TrafficInspector.reset!
   end
 end

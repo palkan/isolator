@@ -1,0 +1,19 @@
+---
+:request:
+  :host: "127.0.0.1"
+  :port: {{port}}
+  :query: /json
+  :headers:
+    content-type: application/json; charset=utf-8
+    connection: close
+    host: "127.0.0.1:{{port}}"
+    user-agent: "http.rb/{{http_version}}"
+  :body: '{"lang":"Ruby","author":"Matz"}'
+  :method: :post
+:response:
+  :status: 200
+  :headers:
+    content-type: text/json
+    content-length: '15'
+  :body: '{"status":"OK"}'
+  :timing: 0.0006
