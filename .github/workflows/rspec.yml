@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches:
-    - master
+      - master
   pull_request:
 
 jobs:
@@ -75,6 +75,12 @@ jobs:
           - ruby: "4.0"
             gemfile: gemfiles/railsmaster.gemfile
             db: mysql
+          - ruby: "4.1.0-preview2"
+            gemfile: "gemfiles/rails8.gemfile"
+            db: postgres
+          - ruby: "4.1.0-preview2"
+            gemfile: "gemfiles/railsmaster.gemfile"
+            db: ""
     services:
       postgres:
         image: postgres:latest
@@ -100,15 +106,15 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-    - uses: actions/checkout@v4
-    - name: Install system deps
-      run: |
-        sudo apt-get update
-        sudo apt-get install libsqlite3-dev libpq-dev postgresql-client
-    - uses: ruby/setup-ruby@v1
-      with:
-        ruby-version: ${{ matrix.ruby }}
-        bundler-cache: true
-    - name: Run RSpec
-      run: |
-        bundle exec rspec
+      - uses: actions/checkout@v4
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install libsqlite3-dev libpq-dev postgresql-client
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: Run RSpec
+        run: |
+          bundle exec rspec
