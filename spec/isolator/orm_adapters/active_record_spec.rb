@@ -128,10 +128,69 @@ describe "ActiveRecord integration" do
             raise ActiveRecord::Rollback
           end
 
+          expect(Isolator.current_transactions).to eq(ar_class.connection.object_id => 1)
           record.touch
         end
 
         expect(Isolator).to_not be_within_transaction
+      end
+    end
+
+    context "when Active Record finishes a transaction after beginning its replacement" do
+      specify do
+        subscriber = Isolator::ActiveSupportTransactionSubscriber::Subscriber.new
+        connection = ar_class.connection
+        payload = {connection: connection}
+        restarted_payload = payload.dup
+
+        subscriber.finish("sql.active_record", "notification-id", {connection: connection, sql: "BEGIN"})
+        subscriber.start("transaction.active_record", "notification-id", payload)
+        subscriber.finish("sql.active_record", "notification-id", {connection: connection, sql: "ROLLBACK"})
+
+        expect(Isolator).not_to be_within_transaction
+
+        subscriber.finish("sql.active_record", "notification-id", {connection: connection, sql: "BEGIN"})
+        subscriber.finish("transaction.active_record", "notification-id", payload.merge!(outcome: :restart))
+        subscriber.start("transaction.active_record", "notification-id", restarted_payload)
+
+        expect(Isolator.current_transactions).to eq(connection.object_id => 1)
+
+        subscriber.finish("sql.active_record", "notification-id", {connection: connection, sql: "COMMIT"})
+        subscriber.finish("transaction.active_record", "notification-id", restarted_payload.merge!(outcome: :commit))
+
+        expect(Isolator).not_to be_within_transaction
+      end
+    end
+
+    context "when a rollback does not end an Active Record transaction" do
+      ["ROLLBACK AND CHAIN", "ROLLBACK TO SAVEPOINT active_record_1"].each do |sql|
+        it "waits for the transaction finish after #{sql}" do
+          subscriber = Isolator::ActiveSupportTransactionSubscriber::Subscriber.new
+          payload = {connection: ar_class.connection}
+
+          subscriber.start("transaction.active_record", "notification-id", payload)
+          subscriber.finish("sql.active_record", "notification-id", payload.merge(sql: sql))
+
+          expect(Isolator).to be_within_transaction
+
+          subscriber.finish("transaction.active_record", "notification-id", payload)
+
+          expect(Isolator).not_to be_within_transaction
+        end
+      end
+
+      it "does not unregister a failed full rollback" do
+        subscriber = Isolator::ActiveSupportTransactionSubscriber::Subscriber.new
+        payload = {connection: ar_class.connection}
+
+        subscriber.finish("sql.active_record", "notification-id", payload.merge(sql: "BEGIN"))
+        subscriber.finish("sql.active_record", "notification-id", payload.merge(sql: "ROLLBACK", exception: ["ActiveRecord::StatementInvalid", "Rollback failed"]))
+
+        expect(Isolator).to be_within_transaction
+
+        subscriber.finish("sql.active_record", "notification-id", payload.merge(sql: "ROLLBACK"))
+
+        expect(Isolator).not_to be_within_transaction
       end
     end
 
@@ -144,6 +203,20 @@ describe "ActiveRecord integration" do
         subscriber.finish("transaction.active_record", "transaction-id", {connection: ar_class.connection})
 
         expect(Isolator).to_not be_within_transaction
+      end
+
+      it "keeps the other transaction registered" do
+        subscriber = Isolator::ActiveSupportTransactionSubscriber::Subscriber.new
+        payload = {connection: ar_class.connection}
+
+        subscriber.start("transaction.active_record", "notification-id", payload)
+        subscriber.finish("transaction.active_record", "notification-id", payload.dup)
+
+        expect(Isolator).to be_within_transaction
+
+        subscriber.finish("transaction.active_record", "notification-id", payload)
+
+        expect(Isolator).not_to be_within_transaction
       end
     end
 
@@ -181,6 +254,17 @@ describe "ActiveRecord integration" do
 
         connection.execute("commit")
         expect(Isolator).to_not be_within_transaction
+      end
+
+      it "unregisters every savepoint on a full rollback" do
+        connection.execute("BEGIN")
+        connection.execute("SAVEPOINT first")
+        connection.execute("SAVEPOINT second")
+        expect(Isolator.current_transactions).to eq(connection.object_id => 3)
+
+        connection.execute("ROLLBACK")
+
+        expect(Isolator).not_to be_within_transaction
       end
     end
 
