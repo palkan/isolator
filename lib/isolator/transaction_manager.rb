@@ -110,8 +110,8 @@ module Isolator
       data.clear
     end
 
-    def each(&block)
-      data.each(&block)
+    def each(&)
+      data.each(&)
     end
 
     def inspect
@@ -165,8 +165,8 @@ module Isolator
 
     attr_reader :mu
 
-    def sync(&block)
-      mu.synchronize(&block)
+    def sync(&)
+      mu.synchronize(&)
     end
   end
 
