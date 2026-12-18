@@ -1,5 +1,5 @@
 source "https://rubygems.org" do
-  gem "standard", "~> 1.28"
+  gem "standard"
   gem "rubocop-md"
   gem "rubocop-rspec"
 end

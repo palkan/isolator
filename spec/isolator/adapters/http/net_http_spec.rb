@@ -3,7 +3,7 @@
 require "spec_helper"
 
 describe "Net HTTP integration" do
-  let(:uri) { URI.parse("http://localhost:4567/?lang=ruby&author=matz") }
+  let(:uri) { URI.parse("#{FakeWeb.url}?lang=ruby&author=matz") }
 
   before do
     Sniffer.enable!
@@ -19,7 +19,7 @@ describe "Net HTTP integration" do
 
   describe "#get" do
     specify do
-      expect { Net::HTTP.get(uri) }.to raise_error(Isolator::HTTPError, %r{GET localhost:4567/\?lang=ruby&author=matz})
+      expect { Net::HTTP.get(uri) }.to raise_error(Isolator::HTTPError, %r{GET 127\.0\.0\.1:#{uri.port}/\?lang=ruby&author=matz})
     end
   end
 end

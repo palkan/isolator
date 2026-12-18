@@ -4,9 +4,14 @@ require "webrick"
 require "logger"
 
 module FakeWeb
+  def self.url
+    "http://127.0.0.1:#{server.config[:Port]}/"
+  end
+
   def self.server
     @server ||= WEBrick::HTTPServer.new(
-      Port: 4567,
+      BindAddress: "127.0.0.1",
+      Port: 0,
       Logger: Logger.new(IO::NULL),
       AccessLog: []
     ).tap do |server|

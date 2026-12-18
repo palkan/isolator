@@ -6,9 +6,8 @@ require "active_support"
 require "uniform_notifier"
 
 require "sidekiq"
-require "sidekiq/testing"
 
-Sidekiq::Testing.fake!
+Sidekiq.testing!(:fake)
 
 require "resque"
 require "resque-scheduler"
@@ -29,12 +28,6 @@ Dir["#{File.dirname(__FILE__)}/support/**/*.rb"].sort.each { |f| require f }
 RSpec.configure do |config|
   config.example_status_persistence_file_path = ".rspec_status"
   config.filter_run focus: true
-  # TODO: remove first condition once 8.0 is released
-  if (Rails::VERSION::MAJOR >= 7 && Rails::VERSION::MINOR >= 2) || (Rails::VERSION::MAJOR >= 8)
-    config.filter_run_excluding :rails_pre_8
-  else
-    config.filter_run_excluding :rails8
-  end
   config.run_all_when_everything_filtered = true
 
   config.order = :random

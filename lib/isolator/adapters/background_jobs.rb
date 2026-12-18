@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-if defined?(ActiveSupport)
+if defined?(ActiveSupport) && ActiveSupport.respond_to?(:on_load)
   ActiveSupport.on_load(:active_job) do
     require "isolator/adapters/background_jobs/active_job"
   end

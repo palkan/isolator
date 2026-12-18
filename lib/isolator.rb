@@ -12,12 +12,8 @@ require "isolator/callbacks"
 require "isolator/isolate"
 require "isolator/transaction_manager"
 
-require "isolator/ext/thread_fetch"
-
 # Isolator detects unsafe operations performed within DB transactions.
 module Isolator
-  using Isolator::ThreadFetch
-
   class << self
     attr_accessor :default_connection_id
 

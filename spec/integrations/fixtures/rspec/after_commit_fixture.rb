@@ -21,10 +21,6 @@ end
 
 require "rspec/rails"
 
-require "test_after_commit" unless ActiveRecord::VERSION::MAJOR >= 5
-
-require "isolator/adapters/after_commit"
-
 RSpec.configure do |config|
   config.use_transactional_fixtures = true
 end

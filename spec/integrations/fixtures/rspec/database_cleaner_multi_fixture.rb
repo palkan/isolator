@@ -7,6 +7,7 @@ $LOAD_PATH.unshift File.expand_path("../../../../lib", __dir__)
 require "database_cleaner"
 
 require_relative "../../../support/rails_app"
+require_relative "../../../support/fake_web"
 require "rspec/rails"
 
 require "active_job"
@@ -43,7 +44,7 @@ end
 class Pet < ActiveRecord::Base
   establish_connection(adapter: "sqlite3", database: SECONDARY_DB)
 
-  after_commit { Net::HTTP.get_response(URI("https://www.google.com/")) }
+  after_commit { Net::HTTP.get_response(URI(FakeWeb.url)) }
 end
 
 RSpec.configure do |config|
@@ -64,7 +65,7 @@ RSpec.configure do |config|
   Isolator.configure { |isolator_config| isolator_config.raise_exceptions = true }
 end
 
-RSpec.describe "DatabaseCleaner with multiples databases" do
+describe "DatabaseCleaner with multiple databases" do
   it { Pet.create(nickname: "Spike") }
   it { Animal.create(name: "Dog") }
 end

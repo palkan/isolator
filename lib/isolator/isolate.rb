@@ -3,9 +3,9 @@
 module Isolator
   # Add .isolate function to build and register adapters
   module Isolate
-    def isolate(id, **options)
+    def isolate(id, **)
       raise "Adapter already registered: #{id}" if Isolator.has_adapter?(id)
-      adapter = AdapterBuilder.call(**options)
+      adapter = AdapterBuilder.call(**)
       Isolator.adapters[id.to_s] = adapter
     end
 

@@ -4,7 +4,7 @@ source "https://rubygems.org"
 
 gem "debug", platform: :mri
 
-gem "openssl"
+gem "openssl", "< 4.1.0"
 
 gemspec
 

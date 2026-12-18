@@ -8,8 +8,7 @@ require_relative "../../../support/rails_app"
 require "rails/test_help"
 
 class IsolatorTransactionalTest < ActiveSupport::TestCase
-  self.use_transactional_tests = true if respond_to?(:use_transactional_tests)
-  self.use_transactional_fixtures = true if respond_to?(:use_transactional_fixtures)
+  self.use_transactional_tests = true
 
   def test_no_transaction_no_raise
     User.first
@@ -28,8 +27,7 @@ class IsolatorTransactionalTest < ActiveSupport::TestCase
 end
 
 class IsolatorNonTransactionalTest < ActiveSupport::TestCase
-  self.use_transactional_tests = false if respond_to?(:use_transactional_tests)
-  self.use_transactional_fixtures = false if respond_to?(:use_transactional_fixtures)
+  self.use_transactional_tests = false
 
   def test_no_transaction_no_raise
     User.first
@@ -48,16 +46,15 @@ class IsolatorNonTransactionalTest < ActiveSupport::TestCase
 end
 
 class IsolatorConnectionResetTest < ActiveSupport::TestCase
-  self.use_transactional_tests = true if respond_to?(:use_transactional_tests)
-  self.use_transactional_fixtures = true if respond_to?(:use_transactional_fixtures)
+  self.use_transactional_tests = true
 
-  def self.test_order
+  def self.run_order
     :alpha
   end
 
   def test_reset_a_resets_a_dirty_connection
     Post.first
-    Post.connection.reconnect!(restore_transactions: true)
+    Post.connection.reconnect!
     assert true
   end
 
@@ -69,11 +66,10 @@ class IsolatorConnectionResetTest < ActiveSupport::TestCase
 end
 
 class IsolatorFixtureSetupFailureTest < ActiveSupport::TestCase
-  self.use_transactional_tests = true if respond_to?(:use_transactional_tests)
-  self.use_transactional_fixtures = true if respond_to?(:use_transactional_fixtures)
+  self.use_transactional_tests = true
 
   # The tests depend on each other's order
-  def self.test_order
+  def self.run_order
     :alpha
   end
 

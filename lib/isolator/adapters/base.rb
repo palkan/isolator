@@ -27,8 +27,8 @@ module Isolator
         Isolator.notify(exception: build_exception(obj, args, kwargs), backtrace: backtrace)
       end
 
-      def notify_on?(obj, *args, **kwargs, &_block)
-        !ignore_on?(obj) && notify?(*args, **kwargs)
+      def notify_on?(obj, *, **, &_block)
+        !ignore_on?(obj) && notify?(*, **)
       end
 
       def notify?(...)
@@ -43,8 +43,8 @@ module Isolator
         @ignores ||= []
       end
 
-      def ignored?(*args, **kwargs)
-        ignores.any? { |block| block.call(*args, **kwargs) }
+      def ignored?(*, **)
+        ignores.any? { |block| block.call(*, **) }
       end
 
       def ignore_on?(_obj)
