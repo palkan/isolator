@@ -20,55 +20,61 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.3"]
-        gemfile: ["gemfiles/rails7.gemfile"]
-        db: [""]
         include:
-        - ruby: "2.7"
-          gemfile: "gemfiles/rails6.gemfile"
-          db: ""
-        - ruby: "3.2"
-          gemfile: "gemfiles/rails7.gemfile"
-          db: "postgres"
-        - ruby: "3.2"
-          gemfile: "gemfiles/rails70.gemfile"
-          db: "postgres"
-        - ruby: "3.3"
-          gemfile: "gemfiles/rails8.gemfile"
-          db: "postgres"
-        - ruby: "3.3"
-          gemfile: "gemfiles/rails8.gemfile"
-          db: ""
-        - ruby: "3.3"
-          gemfile: "gemfiles/rails8.gemfile"
-          db: "mysql"
-        - ruby: "3.4"
-          gemfile: "gemfiles/railsmaster.gemfile"
-          db: ""
-        - ruby: "3.4"
-          gemfile: "gemfiles/railsmaster.gemfile"
-          db: "postgres"
-        - ruby: "3.4"
-          gemfile: "gemfiles/railsmaster.gemfile"
-          db: "mysql"
-        - ruby: "4.0"
-          gemfile: "gemfiles/rails8.gemfile"
-          db: ""
-        - ruby: "4.0"
-          gemfile: "gemfiles/rails8.gemfile"
-          db: "postgres"
-        - ruby: "4.0"
-          gemfile: "gemfiles/rails8.gemfile"
-          db: "mysql"
-        - ruby: "4.0"
-          gemfile: "gemfiles/railsmaster.gemfile"
-          db: ""
-        - ruby: "4.0"
-          gemfile: "gemfiles/railsmaster.gemfile"
-          db: "postgres"
-        - ruby: "4.0"
-          gemfile: "gemfiles/railsmaster.gemfile"
-          db: "mysql"
+          - ruby: "3.4"
+            gemfile: gemfiles/rails80.gemfile
+            db: ""
+          - ruby: "3.4"
+            gemfile: gemfiles/rails80.gemfile
+            db: postgres
+          - ruby: "3.4"
+            gemfile: gemfiles/rails80.gemfile
+            db: mysql
+          - ruby: "3.4"
+            gemfile: gemfiles/rails8.gemfile
+            db: ""
+          - ruby: "3.4"
+            gemfile: gemfiles/rails8.gemfile
+            db: postgres
+          - ruby: "3.4"
+            gemfile: gemfiles/rails8.gemfile
+            db: mysql
+          - ruby: "3.4"
+            gemfile: gemfiles/railsmaster.gemfile
+            db: ""
+          - ruby: "3.4"
+            gemfile: gemfiles/railsmaster.gemfile
+            db: postgres
+          - ruby: "3.4"
+            gemfile: gemfiles/railsmaster.gemfile
+            db: mysql
+          - ruby: "4.0"
+            gemfile: gemfiles/rails80.gemfile
+            db: ""
+          - ruby: "4.0"
+            gemfile: gemfiles/rails80.gemfile
+            db: postgres
+          - ruby: "4.0"
+            gemfile: gemfiles/rails80.gemfile
+            db: mysql
+          - ruby: "4.0"
+            gemfile: gemfiles/rails8.gemfile
+            db: ""
+          - ruby: "4.0"
+            gemfile: gemfiles/rails8.gemfile
+            db: postgres
+          - ruby: "4.0"
+            gemfile: gemfiles/rails8.gemfile
+            db: mysql
+          - ruby: "4.0"
+            gemfile: gemfiles/railsmaster.gemfile
+            db: ""
+          - ruby: "4.0"
+            gemfile: gemfiles/railsmaster.gemfile
+            db: postgres
+          - ruby: "4.0"
+            gemfile: gemfiles/railsmaster.gemfile
+            db: mysql
     services:
       postgres:
         image: postgres:latest

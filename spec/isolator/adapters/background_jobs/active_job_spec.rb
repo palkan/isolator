@@ -18,7 +18,7 @@ describe "ActiveJob adapter" do
       expect { ActiveJobWorker.perform_later("test") }.to raise_error(Isolator::BackgroundJobError, /ActiveJobWorker.+test/)
     end
 
-    context "with enqueue_after_transaction_commit", :rails8 do
+    context "with enqueue_after_transaction_commit" do
       after { ActiveJobWorker.enqueue_after_transaction_commit = false }
 
       context "configured to true" do

@@ -31,11 +31,7 @@ require "database_cleaner/active_record/transaction"
     private
 
     def connection
-      if Gem::Version.new("7.2") <= Gem::Version.new(Rails::VERSION::STRING)
-        connection_class.lease_connection
-      else
-        connection_class.connection
-      end
+      connection_class.lease_connection
     end
   end
 )

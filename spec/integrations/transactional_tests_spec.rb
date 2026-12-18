@@ -16,7 +16,7 @@ describe "Rails transactional tests" do
       expect(output).to include("2 runs, 2 assertions, 0 failures, 0 errors")
     end
 
-    specify "tests after a connection reset dropped a test's transaction", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
+    specify "tests after a connection reset dropped a test's transaction" do
       output = run_minitest("transactional", name: "/test_reset_/")
 
       expect(output).to include("2 runs, 2 assertions, 0 failures, 0 errors")
@@ -66,7 +66,7 @@ describe "Rails transactional tests" do
       expect(output).to include("2 examples, 0 failures")
     end
 
-    context "with ActiveRecord's transaction depth", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
+    context "with ActiveRecord's transaction depth" do
       specify "tests after a connection reset dropped a test's transaction" do
         output = run_rspec("transactional", tag: "reset")
 

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-if defined?(ActiveSupport)
+if defined?(ActiveSupport) && ActiveSupport.respond_to?(:on_load)
   ActiveSupport.on_load(:action_mailer) do
     require "isolator/adapters/mailers/mail"
   end

@@ -66,7 +66,7 @@ describe "ActiveRecord integration" do
       end
     end
 
-    context "when failed to commit", skip: !(ActiveRecord::VERSION::MAJOR >= 7 && ActiveRecord::VERSION::MINOR >= 1) do
+    context "when failed to commit" do
       it do
         expect(Isolator).to_not be_within_transaction
 
@@ -86,7 +86,7 @@ describe "ActiveRecord integration" do
       end
     end
 
-    context "when rolling back a restarting savepoint transaction", skip: !(ActiveRecord::VERSION::MAJOR >= 7 && ActiveRecord::VERSION::MINOR >= 1) do
+    context "when rolling back a restarting savepoint transaction" do
       specify do
         expect(Isolator).to_not be_within_transaction
 
@@ -116,7 +116,7 @@ describe "ActiveRecord integration" do
       end
     end
 
-    context "when rolling back a lazy nested transaction", skip: !(ActiveRecord::VERSION::MAJOR >= 7 && ActiveRecord::VERSION::MINOR >= 1) do
+    context "when rolling back a lazy nested transaction" do
       specify do
         record = ar_class.create!(name: "test")
 
@@ -135,7 +135,7 @@ describe "ActiveRecord integration" do
       end
     end
 
-    context "when Active Record emits a transaction finish that was not tracked", skip: !(ActiveRecord::VERSION::MAJOR >= 7 && ActiveRecord::VERSION::MINOR >= 1) do
+    context "when Active Record emits a transaction finish that was not tracked" do
       specify do
         subscriber = Isolator::ActiveSupportTransactionSubscriber::Subscriber.new
 
@@ -200,9 +200,7 @@ describe "ActiveRecord integration" do
       # the connection when BEGIN fails, taking this example's own raw transaction with it
       before { Post.connection.reconnect! }
 
-      after do
-        Post.connection.execute("ROLLBACK") if Post.connection.raw_connection.transaction_active?
-      end
+      after { Post.connection.reconnect! }
 
       it "doesn't count the failed raw BEGIN" do
         Post.connection.execute("BEGIN")
@@ -215,7 +213,9 @@ describe "ActiveRecord integration" do
       it "doesn't count a transaction ActiveRecord failed to open" do
         Post.connection.execute("BEGIN")
         expect { Post.transaction { Post.first } }.to raise_error(ActiveRecord::StatementInvalid)
-        Post.connection.execute("ROLLBACK") if Post.connection.raw_connection.transaction_active?
+        # JDBC SQLite keeps the raw BEGIN open but has no transaction_active? predicate.
+        raw = Post.connection.raw_connection
+        Post.connection.execute("ROLLBACK") if !raw.respond_to?(:transaction_active?) || raw.transaction_active?
 
         expect(Isolator).to_not be_within_transaction
       end

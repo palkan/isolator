@@ -1,7 +1,9 @@
 source "https://rubygems.org"
 
-gem "activerecord-jdbcsqlite3-adapter", "~> 60.0"
+gem "activerecord-jdbcsqlite3-adapter", "~> 80.0.pre1"
 gem "jdbc-sqlite3"
-gem "rails", "~> 6.0.0"
+gem "rails", "~> 8.0.0"
+# Sidekiq 8.1.8 calls Ractor.current when creating a Redis pool, even in fake mode.
+gem "sidekiq", "!= 8.1.8"
 
 gemspec path: ".."

@@ -2,6 +2,10 @@
 
 ## master
 
+## 2.0.0-dev
+
+- Drop Ruby <3.4 and Rails <8 support. ([@palkan][])
+
 ## 1.3.0 (2026-12-08)
 
 - Introduced a _transaction manager_ to keep a **global** (not only per-thread) trackings of connection transactions and thresholds and classify wrapping and real transactions. ([@palkan][])

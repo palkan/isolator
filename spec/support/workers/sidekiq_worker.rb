@@ -1,15 +1,8 @@
 # frozen_string_literal: true
 
 class SidekiqWorker
-  include Sidekiq::Worker
+  include Sidekiq::Job
 
   def perform
-  end
-end
-
-Sidekiq::Extensions.enable_delay!
-
-class SidekiqClass
-  def self.do_later
   end
 end

@@ -15,8 +15,7 @@ describe Isolator do
     end
   end
 
-  # ActiveSupport::IsolatedExecutionState is available since Rails 7.0
-  describe "execution context", skip: !defined?(ActiveSupport::IsolatedExecutionState) do
+  describe "execution context" do
     around do |ex|
       was = ActiveSupport::IsolatedExecutionState.isolation_level
       ex.run
@@ -25,11 +24,13 @@ describe Isolator do
       ActiveSupport::IsolatedExecutionState.isolation_level = was
     end
 
-    it "shares transactions between fibers of a thread with the :thread isolation level" do
+    it "shares transactions only with fibers on the same thread at the :thread isolation level" do
       ActiveSupport::IsolatedExecutionState.isolation_level = :thread
       described_class.incr_transactions!
 
-      expect(Fiber.new { described_class.within_transaction? }.resume).to eq(true)
+      # JRuby can run the fiber on a different Ruby thread.
+      thread, within_transaction = Fiber.new { [Thread.current, described_class.within_transaction?] }.resume
+      expect(within_transaction).to eq(thread.equal?(Thread.current))
     end
 
     it "doesn't share transactions between fibers with the :fiber isolation level" do

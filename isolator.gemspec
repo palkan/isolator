@@ -13,7 +13,7 @@ Gem::Specification.new do |spec|
   spec.homepage = "https://github.com/palkan/isolator"
   spec.license = "MIT"
 
-  spec.required_ruby_version = ">= 2.7.0"
+  spec.required_ruby_version = ">= 3.4"
 
   spec.files = Dir.glob("lib/**/*") + %w[README.md LICENSE.txt CHANGELOG.md]
 
@@ -28,18 +28,19 @@ Gem::Specification.new do |spec|
 
   spec.require_paths = ["lib"]
 
+  # Sniffer requires these without declaring them as dependencies.
   spec.add_runtime_dependency "benchmark"
+  spec.add_runtime_dependency "logger"
   spec.add_runtime_dependency "sniffer", ">= 0.5.0"
 
   spec.add_development_dependency "bundler", ">= 1.16"
   spec.add_development_dependency "rake", "~> 13.0"
-  spec.add_development_dependency "rspec", "~> 3.0"
-  spec.add_development_dependency "rspec-rails", ">= 3.0"
-  spec.add_development_dependency "minitest", "~> 5.0"
+  spec.add_development_dependency "rspec", "~> 3.13"
+  spec.add_development_dependency "rspec-rails", "~> 8.1"
+  spec.add_development_dependency "minitest", "~> 6.1"
 
-  spec.add_development_dependency "sidekiq", "~> 5.0"
-  spec.add_development_dependency "webmock", "~> 3.1"
-  spec.add_development_dependency "test_after_commit", "~> 1.1"
+  spec.add_development_dependency "sidekiq", "~> 8.1.1"
+  spec.add_development_dependency "webmock", "~> 5.1"
   spec.add_development_dependency "resque"
   spec.add_development_dependency "fakeredis"
   spec.add_development_dependency "resque-scheduler"

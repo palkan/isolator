@@ -26,7 +26,7 @@ DB_CONFIG =
       url,
       {"database" => ENV.fetch("DB_NAME", "isolator_test")}
     )
-    config.respond_to?(:configuration_hash) ? config.configuration_hash : config.config
+    config.configuration_hash
   else
     # Make sure we don't have a DATABASE_URL set (it can be used by libs, e.g., database_cleaner)
     ENV.delete("DATABASE_URL") if ENV["DATABASE_URL"]

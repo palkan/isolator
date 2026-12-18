@@ -3,27 +3,27 @@
 require "spec_helper"
 
 describe "Sidekiq adapter" do
-  before do
-    allow(Isolator).to receive(:within_transaction?) { true }
-  end
-
   let(:worker) { SidekiqWorker }
 
-  describe "#perform_async" do
-    specify do
+  after { worker.clear }
+
+  it "enqueues outside a transaction" do
+    expect { worker.perform_async }.to change(worker.jobs, :size).by(1)
+  end
+
+  context "within a transaction" do
+    before { allow(Isolator).to receive(:within_transaction?).and_return(true) }
+
+    it "detects immediate jobs" do
       expect { worker.perform_async }.to raise_error(Isolator::BackgroundJobError)
     end
-  end
 
-  describe "#perform_at" do
-    specify do
+    it "detects scheduled jobs" do
       expect { worker.perform_at(3.days.from_now) }.to raise_error(Isolator::BackgroundJobError, /SidekiqWorker/)
     end
-  end
 
-  describe ".delay" do
-    specify do
-      expect { SidekiqClass.delay.do_later }.to raise_error(Isolator::BackgroundJobError)
+    it "detects bulk enqueues" do
+      expect { worker.perform_bulk([[], []]) }.to raise_error(Isolator::BackgroundJobError, /SidekiqWorker/)
     end
   end
 end
