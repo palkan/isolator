@@ -28,10 +28,7 @@ Gem::Specification.new do |spec|
 
   spec.require_paths = ["lib"]
 
-  spec.add_runtime_dependency "anyway_config", "~> 2.0"
-  spec.add_runtime_dependency "dry-initializer", "~> 3.0"
   spec.add_runtime_dependency "benchmark"
-  spec.add_runtime_dependency "logger"
 
   spec.add_development_dependency "bundler", ">= 1.16"
   spec.add_development_dependency "rake", "~> 13.0"
@@ -41,6 +38,8 @@ Gem::Specification.new do |spec|
 
   spec.add_development_dependency "sidekiq", "~> 8.1.1"
   spec.add_development_dependency "webmock", "~> 5.1"
+  spec.add_development_dependency "vcr"
+  spec.add_development_dependency "faraday"
   spec.add_development_dependency "resque"
   spec.add_development_dependency "fakeredis"
   spec.add_development_dependency "resque-scheduler"
@@ -55,13 +54,13 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "httpclient"
   spec.add_development_dependency "ethon"
   spec.add_development_dependency "typhoeus"
-  spec.add_development_dependency "em-http-request"
   spec.add_development_dependency "excon"
+  spec.add_development_dependency "httpx"
+  spec.add_development_dependency "net-http2"
 
-  # These HTTP clients use native extensions unavailable on JRuby.
+  # HTTP.rb and Async::HTTP use native extensions unavailable on JRuby.
   unless defined?(JRUBY_VERSION)
     spec.add_development_dependency "http"
-    spec.add_development_dependency "patron"
-    spec.add_development_dependency "curb"
+    spec.add_development_dependency "async-http"
   end
 end

@@ -6,14 +6,6 @@ describe TrafficInspector::Config do
   subject(:config) { TrafficInspector.config }
 
   it "loads default values", :aggregate_failures do
-    expect(config.log["request_headers"]).to be_truthy
-    expect(config.log["request_body"]).to be_truthy
-    expect(config.log["request_method"]).to be_truthy
-    expect(config.log["request_url"]).to be_truthy
-    expect(config.log["response_status"]).to be_truthy
-    expect(config.log["response_headers"]).to be_truthy
-    expect(config.log["response_body"]).to be_truthy
-    expect(config.log["timing"]).to be_truthy
     expect(config.store).to be_truthy
     expect(config.enabled).to be_falsey
     expect(config.url_whitelist).to be(nil)
@@ -22,8 +14,14 @@ describe TrafficInspector::Config do
 
   it "overrides a value" do
     expect {
-      config.log["request_headers"] = false
-    }.to change { config.log["request_headers"] }.from(true).to(false)
+      config.store = false
+    }.to change { config.store }.from(true).to(false)
+  end
+
+  it "accepts explicit configuration values" do
+    config = described_class.new(enabled: true, store: {capacity: 3})
+    expect(config.enabled).to be_truthy
+    expect(config.capacity).to eq 3
   end
 
   describe "#store" do

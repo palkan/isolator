@@ -10,7 +10,7 @@ module TrafficInspector
         retryable_response = nil
 
         bm = Benchmark.realtime do
-          super(req, proxy, conn, &)
+          Adapters.dispatch(data_item) { super(req, proxy, conn, &) }
         rescue HTTPClient::RetryableResponse => e
           retryable_response = e
         end

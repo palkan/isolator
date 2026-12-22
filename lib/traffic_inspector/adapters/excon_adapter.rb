@@ -8,7 +8,7 @@ module TrafficInspector
         data_item = request_traffic_inspector_before(params)
 
         bm = Benchmark.realtime do
-          @response = super(params, &)
+          @response = Adapters.dispatch(data_item) { super(params, &) }
         end
 
         request_traffic_inspector_after(params, bm, data_item)

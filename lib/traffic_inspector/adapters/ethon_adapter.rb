@@ -2,45 +2,45 @@
 
 module TrafficInspector
   module Adapters
-    # Ethon adapter
     module EthonAdapter
       def http_request(url, action_name, options = {})
+        @traffic_inspector_data_item = nil
         make_traffic_inspector_request(url, action_name, options)
-
-        super(url, action_name, options)
+        result = super
+        if @traffic_inspector_data_item
+          @traffic_inspector_data_item.request.query = request_uri(@url).request_uri
+        end
+        result
       end
 
       def perform
-        bm = Benchmark.realtime do
-          @return_code = Ethon::Curl.easy_perform(handle)
+        if @traffic_inspector_data_item
+          @traffic_inspector_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         end
 
-        if TrafficInspector.enabled?
-          uri = URI("http://#{@url}")
-          query = uri.path
-          query += "?#{uri.query}" if uri.query
-          @data_item.request.query = query
+        super
+      end
+
+      def complete
+        if (data_item = @traffic_inspector_data_item)
+          @traffic_inspector_data_item = nil
 
           status = @response_headers.scan(%r{HTTP/... (\d{3})}).flatten[0].to_i
-          hash_headers = @response_headers
-            .split(/\r?\n/)[1..]
-            .each_with_object({}) do |item, res|
-            k, v = item.split(": ")
-            res[k] = v
+          headers = @response_headers.split(/\r?\n/).drop(1).each_with_object({}) do |item, result|
+            key, value = item.split(": ", 2)
+            result[key] = value
           end
 
-          @data_item.response = TrafficInspector::DataItem::Response.new(status: status,
-            headers: hash_headers,
+          data_item.response = DataItem::Response.new(
+            status: status,
+            headers: headers,
             body: @response_body,
-            timing: bm)
-          TrafficInspector.notify_response(@data_item)
-
+            timing: Process.clock_gettime(Process::CLOCK_MONOTONIC) - @traffic_inspector_started_at
+          )
+          TrafficInspector.notify_response(data_item)
         end
 
-        Ethon.logger.debug { "ETHON: performed #{log_inspect}" } if Ethon.logger.debug?
-        complete
-
-        @return_code
+        super
       end
 
       private
@@ -48,16 +48,23 @@ module TrafficInspector
       def make_traffic_inspector_request(url, action_name, options)
         return unless TrafficInspector.enabled?
 
-        @data_item = TrafficInspector::DataItem.new
-        uri = URI("http://#{url}")
-
-        @data_item.request = TrafficInspector::DataItem::Request.new(host: uri.host,
+        uri = request_uri(url)
+        data_item = DataItem.new(request: DataItem::Request.new(
+          host: uri.host,
           method: action_name.upcase,
           port: options[:port] || uri.port,
+          query: uri.request_uri,
           headers: options[:headers].to_h,
-          body: options[:body].to_s)
+          body: options[:body].to_s
+        ))
+        TrafficInspector.store(data_item)
+        @traffic_inspector_data_item = data_item
+        @traffic_inspector_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
 
-        TrafficInspector.store(@data_item)
+      def request_uri(url)
+        url = url.to_s
+        URI(url.include?("://") ? url : "http://#{url}")
       end
     end
   end

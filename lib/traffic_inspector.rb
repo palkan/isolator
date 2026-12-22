@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "logger"
 require "benchmark"
 
 require_relative "traffic_inspector/version"
@@ -8,7 +7,7 @@ require_relative "traffic_inspector/config"
 require_relative "traffic_inspector/data_item"
 require_relative "traffic_inspector/data"
 
-# TrafficInspector allows to log http requests
+# TrafficInspector inspects HTTP requests.
 module TrafficInspector
   class << self
     def config
@@ -18,6 +17,7 @@ module TrafficInspector
     end
 
     def enable!
+      Adapters.activate
       Thread.current[:traffic_inspector] = true
     end
 
@@ -67,11 +67,6 @@ module TrafficInspector
   end
 end
 
-require_relative "traffic_inspector/adapters/net_http_adapter"
-require_relative "traffic_inspector/adapters/httpclient_adapter"
-require_relative "traffic_inspector/adapters/http_adapter"
-require_relative "traffic_inspector/adapters/patron_adapter"
-require_relative "traffic_inspector/adapters/curb_adapter"
-require_relative "traffic_inspector/adapters/ethon_adapter"
-require_relative "traffic_inspector/adapters/eventmachine_adapter"
-require_relative "traffic_inspector/adapters/excon_adapter"
+require_relative "traffic_inspector/adapters"
+
+TrafficInspector::Adapters.activate

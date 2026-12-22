@@ -12,6 +12,8 @@ describe TrafficInspector do
       end
 
       def response(data_item)
+        data_item.response.body = "modified"
+        yield
       end
     end
   end
@@ -31,7 +33,13 @@ describe TrafficInspector do
     TrafficInspector.config.middleware { |chain| chain.remove klass }
   end
 
-  it "logs the modified request" do
+  it "stores the modified request" do
     expect(TrafficInspector.data.last.request.host).to eq "modified.host"
+  end
+
+  it "passes responses to middleware" do
+    data_item.response = TrafficInspector::DataItem::Response.new(body: "original")
+    TrafficInspector.notify_response(data_item)
+    expect(data_item.response.body).to eq "modified"
   end
 end

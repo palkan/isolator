@@ -21,12 +21,12 @@ require "httpclient"
 require "jsonclient"
 require "typhoeus"
 require "ethon"
-require "em-http-request"
 require "excon"
+require "httpx"
+require "net-http2"
 unless defined?(JRUBY_VERSION)
   require "http"
-  require "patron"
-  require "curl"
+  require "async/http/internet"
 end
 
 begin

@@ -1,40 +1,21 @@
 # frozen_string_literal: true
 
-require "anyway_config"
 require_relative "middleware/chain"
-require_relative "middleware/logger"
 
 module TrafficInspector
-  # TrafficInspector configuration
-  class Config < Anyway::Config
-    config_name :traffic_inspector
+  class Config
+    attr_accessor :store, :enabled, :url_whitelist, :url_blacklist
 
-    # Only load configuration from static sources; prevent from trying to load
-    # from network sources, such as Doppler, to avoid recursion errors
-    self.configuration_sources = %i[env yml] if respond_to?(:configuration_sources)
-
-    attr_config logger: Logger.new($stdout),
-      severity: Logger::Severity::DEBUG,
-      log: {
-        request_url: true,
-        request_headers: true,
-        request_body: true,
-        request_method: true,
-        response_status: true,
-        response_headers: true,
-        response_body: true,
-        timing: true
-      },
-      store: true,
-      enabled: false,
-      url_whitelist: nil,
-      url_blacklist: nil
+    def initialize(overrides = nil)
+      values = (overrides || {}).transform_keys(&:to_sym)
+      @store = values.fetch(:store, true)
+      @enabled = values.fetch(:enabled, false)
+      @url_whitelist = values[:url_whitelist]
+      @url_blacklist = values[:url_blacklist]
+    end
 
     def middleware
-      @middleware ||= Middleware::Chain.new.tap do |chain|
-        chain.add(TrafficInspector::Middleware::Logger, logger, severity)
-      end
-
+      @middleware ||= Middleware::Chain.new
       yield @middleware if block_given?
       @middleware
     end

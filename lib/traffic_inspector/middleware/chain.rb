@@ -7,7 +7,7 @@ module TrafficInspector
   # storing inspected request/response
   # To add middleware
   #
-  # TrafficInspector.middleware do |chain|
+  # TrafficInspector.config.middleware do |chain|
   #   chain.add MyHook
   # end
   #

@@ -6,7 +6,7 @@ describe Ethon do
   let(:headers) { {"accept-encoding" => "gzip;q=1.0,deflate;q=0.6,identity;q=0.3", "accept" => "*/*", "user-agent" => "Ruby", "host" => "127.0.0.1:#{FakeWeb.port}"} }
   let(:get_request) do
     easy = Ethon::Easy.new
-    easy.http_request("127.0.0.1:#{FakeWeb.port}/?lang=ruby&author=matz", :get, headers: headers)
+    easy.http_request("#{FakeWeb.url}/?lang=ruby&author=matz", :get, headers: headers)
     easy.perform
   end
 
@@ -30,5 +30,5 @@ describe Ethon do
     easy.perform
   end
 
-  it_behaves_like "an inspected HTTP client", "curb"
+  it_behaves_like "an inspected HTTP client", "ethon"
 end

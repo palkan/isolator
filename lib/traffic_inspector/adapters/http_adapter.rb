@@ -27,7 +27,7 @@ module TrafficInspector
         TrafficInspector.store(data_item)
 
         response = nil
-        timing = Benchmark.realtime { response = yield }
+        timing = Benchmark.realtime { response = Adapters.dispatch(data_item) { yield } }
 
         data_item.response = TrafficInspector::DataItem::Response.new(
           status: response.code,

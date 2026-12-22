@@ -10,7 +10,7 @@ module TrafficInspector
         data_item = request_traffic_inspector_before(req)
 
         bm = Benchmark.realtime do
-          @response = super(req, body, &)
+          @response = Adapters.dispatch(data_item) { super(req, body, &) }
         end
 
         request_traffic_inspector_after(data_item, bm)
