@@ -71,7 +71,6 @@ end
 gem "isolator", require: false
 ```
 
-if you are instrumenting net http (e.g. using an APM on staging or even development) then you may need to force sniffer into prepend mode: see https://github.com/palkan/isolator/issues/44#issuecomment-5475678308
 
 ## Usage
 
@@ -89,8 +88,6 @@ However, there are some potential caveats:
     ```
 
 4) Isolator tries to detect the `test` environment and slightly change its behavior: first, it respect _transactional tests_; secondly, error raising is turned on by default (see [below](#configuration)).
-
-5) Experimental [multiple databases](https://guides.rubyonrails.org/active_record_multiple_databases.html) has been added in v0.7.0. Please, let us know if you encounter any issues.
 
 ### Configuration
 
@@ -160,20 +157,19 @@ end
 
 ### Supported ORMs
 
-- `ActiveRecord` >= 6.0 (see older versions of Isolator for previous versions)
+- `ActiveRecord` >= 8.0 (see older versions of Isolator for previous versions)
 - `ROM::SQL` (only if Active Support instrumentation extension is loaded). Make sure that you load the extension (`ROM::SQL.load_extensions(:active_support_notifications)`) _before_ requiring isolator.
 
 ### Adapters
 
 Isolator has a bunch of built-in adapters:
-- `:http` – built on top of [Sniffer][]
+- `:http` – uses [Traffic Inspector](#traffic-inspector)
 - `:active_job`
 - `:sidekiq`
 - `:resque`
 - `:resque_scheduler`
 - `:sucker_punch`
 - `:mailer`
-- `:webmock` – track mocked HTTP requests (unseen by Sniffer) in tests
 - `:action_cable`
 
 You can dynamically enable/disable adapters, e.g.:
@@ -188,6 +184,34 @@ Isolator.adapters.http.enable!
 ```
 
 For `active_job`, be sure to first `require "active_job/base"`.
+
+#### Traffic Inspector
+
+Isolator bundles and automatically activates Traffic Inspector, the successor to [Sniffer][].
+
+Traffic Inspector supports Net::HTTP, HTTPClient, HTTP.rb, HTTPX, Excon, Ethon (including Typhoeus), Async::HTTP, and NetHttp2.
+It also inspects WebMock stubs and VCR replays. Clients such as Faraday work through their underlying HTTP adapter.
+
+To use Traffic Inspector on its own, add `gem "isolator", require: false` to your Gemfile and load your HTTP clients first.
+
+```ruby
+require "traffic_inspector"
+
+TrafficInspector.before_request do |request|
+  p request.to_h
+  #=> {method: "GET", scheme: "https", host: "example.com", port: 443,
+  #    path: "/posts", client: :net_http, query: "page=2"}
+end
+
+TrafficInspector.after_request do |request, outcome|
+  p outcome.to_h
+  #=> {status: 200, exception_class: nil, duration: 0.042, dispatched: true, retry_count: 0}
+end
+```
+
+`duration` is in seconds. `retry_count` excludes the first attempt and is `nil` when unavailable.
+
+To defer activation, use `require "traffic_inspector/core"` and call `TrafficInspector.activate` when ready.
 
 ### Fix Offenses
 
@@ -335,12 +359,6 @@ end
 
 In most cases, turning on verbose output for Isolator helps to identify the issue. To do that, you can either specify `ISOLATOR_DEBUG=true` environment variable or set `Isolator.debug_enabled` manually.
 
-### Tests failing after upgrading to Rails 6.0.3 while using [Combustion](https://github.com/pat/combustion)
-
-The reason is that Rails started using a [separate connection pool for advisory locks](https://github.com/rails/rails/pull/38235) since 6.0.3. Since Combustion usually applies migrations for every test run, this pool becomse visible to [test fixtures](https://github.com/rails/rails/blob/b738f1930f3c82f51741ef7241c1fee691d7deb2/activerecord/lib/active_record/test_fixtures.rb#L123-L127), which resulted in 2 transactional commits tracked by Isolator, which only expects one. That leads to false negatives.
-
-To fix this disable migrations advisory locks by adding `advisory_locks: false` to your database configuration in `(spec|test)/internal/config/database.yml`.
-
 ## ActionMailer jobs
 
 Rails 7.2 added support for the `enqueue_after_transaction_commit` configuration option, which ensures that jobs are enqueued only after all transactions have been committed. One gotcha that may lead to Isolator offenses is that `ActionMailer::MailDeliveryJob` inherits directly from `ActiveJob::Base`, rather than from your application’s top-level `ApplicationJob`.
@@ -348,14 +366,6 @@ Rails 7.2 added support for the `enqueue_after_transaction_commit` configuration
 To fix this, make sure `enqueue_after_transaction_commit` is set to true on `ActiveJob::Base`, or use the global `config.active_job.enqueue_after_transaction_commit setting` if your Rails version supports it.
 
 See https://github.com/palkan/isolator/issues/93 for details.
-
-## Occasional test failures related to connection reaping
-
-In some cases, connections may be reaped and replaced mid-test, which will most likely lead to test failures because Isolator currently does not track this situation.
-
-One way to mitigate this issue is to disable ActiveRecord's connection pool reaping by setting `reaping_frequency` to `nil`.
-
-See https://github.com/palkan/isolator/issues/83 for details.
 
 ## Contributing
 

@@ -4,6 +4,8 @@
 
 ## 2.0.0-dev
 
+- Replace `sniffer` with bundled `traffic_inspector` for HTTP interception. ([@palkan][])
+
 - Drop Ruby <3.4 and Rails <8 support. ([@palkan][])
 
 ## 1.3.0 (2026-12-08)
