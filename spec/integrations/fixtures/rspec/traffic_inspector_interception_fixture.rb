@@ -10,6 +10,7 @@ require "faraday"
 require "vcr/middleware/faraday"
 require "tmpdir"
 require_relative "../../../support/fake_web"
+require_relative "../../../support/traffic_inspector/subscription_cleanup"
 
 WebMock.enable!
 WebMock.allow_net_connect!
@@ -28,14 +29,16 @@ describe "HTTP stubs and replays" do
         config.allow_http_connections_when_no_cassette = true
       end
 
-      TrafficInspector.activate
-      TrafficInspector.before_request { |request| requests << request }
-      TrafficInspector.after_request { |request, outcome| outcomes << [request, outcome] }
+      load File.expand_path("../../../../lib/isolator/adapters.rb", __dir__)
       example.run
     end
   ensure
-    TrafficInspector.reset!
     WebMock.reset!
+  end
+
+  before do
+    TrafficInspector.before_request { |request| requests << request }
+    TrafficInspector.after_request { |request, outcome| outcomes << [request, outcome] }
   end
 
   let(:url) { "#{FakeWeb.url}/?lang=ruby" }
@@ -61,6 +64,35 @@ describe "HTTP stubs and replays" do
     expect(outcomes.first.last).to be_blocked
   end
 
+  it "blocks a WebMock stub inside a transaction before evaluating its response" do
+    stub_request(:get, url).to_return { raise "stub evaluated" }
+
+    Isolator.incr_transactions!(42)
+    begin
+      expect { Net::HTTP.get(URI(url)) }.to raise_error(Isolator::HTTPError, %r{GET 127\.0\.0\.1:#{FakeWeb.port}/\?lang=ruby})
+    ensure
+      Isolator.decr_transactions!(42)
+    end
+
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last).to be_blocked
+    expect(outcomes.first.last.exception_class).to eq Isolator::HTTPError
+  end
+
+  it "applies HTTP ignore rules to stubs and checks real requests independently" do
+    stub_request(:get, url).to_return(status: 200, body: "Stubbed")
+    Isolator.incr_transactions!(42)
+
+    adapter = Isolator.adapters.http
+    predicate = adapter.ignore_if { |request| request.client == :webmock }.last
+
+    expect(Net::HTTP.get(URI(url))).to eq "Stubbed"
+    expect { Net::HTTP.get(URI("#{FakeWeb.url}/")) }.to raise_error(Isolator::HTTPError)
+  ensure
+    adapter&.ignores&.delete(predicate)
+    Isolator.decr_transactions!(42)
+  end
+
   it "preserves a simulated network failure" do
     stub_request(:get, url).to_raise(SocketError)
 
@@ -77,6 +109,18 @@ describe "HTTP stubs and replays" do
     expect(requests.size).to eq 1
     expect(outcomes.size).to eq 1
     expect(outcomes.first.last.status).to eq 200
+  end
+
+  it "reports a stubbed transport once in log-only mode" do
+    stub_request(:get, "#{FakeWeb.url}/").to_return(status: 200, body: "Stubbed")
+    Isolator.config.raise_exceptions = false
+    Isolator.incr_transactions!(42)
+
+    expect(Isolator).to receive(:notify).once.and_call_original
+    expect(Excon.get(FakeWeb.url).body).to eq "Stubbed"
+  ensure
+    Isolator.decr_transactions!(42)
+    Isolator.config.raise_exceptions = true
   end
 
   it "inspects nested stubbed requests independently" do

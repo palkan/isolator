@@ -12,7 +12,7 @@ module TrafficInspector
       private
 
       def on_stubbed_by_vcr_request
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
         return super if library_name == :webmock && defined?(WebMockAdapter)
 
         request = vcr_request

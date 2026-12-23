@@ -18,7 +18,7 @@ module TrafficInspector
       private
 
       def inspect_traffic(req)
-        return yield unless Adapters.active?
+        return yield unless TrafficInspector.active?
 
         uri = req.uri
         attempt = Request.new(

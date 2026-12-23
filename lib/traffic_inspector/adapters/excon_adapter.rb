@@ -4,7 +4,7 @@ module TrafficInspector
   module Adapters
     module ExconAdapter
       def request(params = {}, &)
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
 
         datum = data.merge(params)
         attempt = Request.new(

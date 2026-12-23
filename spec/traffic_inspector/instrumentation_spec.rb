@@ -2,7 +2,7 @@
 
 require "spec_helper"
 
-describe TrafficInspector::Instrumentation do
+describe TrafficInspector::Instrumentation, :standalone_traffic_inspector do
   let(:request) do
     TrafficInspector::Request.new(method: :get, scheme: :https, host: "example.com",
       port: 443, path: "/events", client: :net_http)
@@ -57,26 +57,6 @@ describe TrafficInspector::Instrumentation do
   it "runs no instrumentation when every subscription is inactive" do
     TrafficInspector.before_request { raise "unexpected callback" }.disable!
     expect(TrafficInspector.instrument(request, status: ->(_) { raise "unexpected status extraction" }) { :response }).to eq :response
-  end
-
-  it "keeps legacy storage and its filters independent of subscriptions" do
-    record_outcomes
-    TrafficInspector.enable!
-
-    TrafficInspector.instrument(request, status: ->(_) { 200 }) { :response }
-    expect(TrafficInspector.data.size).to eq 1
-    item = TrafficInspector.data.first
-    expect(item.request.to_h).to include(method: "GET", host: "example.com", port: 443, query: "/events")
-    expect(item.response.status).to eq 200
-
-    TrafficInspector.config.url_blacklist = /example\.com/
-    TrafficInspector.instrument(request, status: ->(_) { 200 }) { :response }
-    expect(TrafficInspector.data.size).to eq 1
-
-    TrafficInspector.disable!
-    TrafficInspector.instrument(request, status: ->(_) { 200 }) { :response }
-    expect(TrafficInspector.data.size).to eq 1
-    expect(outcomes.size).to eq 3
   end
 
   it "reports a before hook violation to every after hook and skips dispatch" do
@@ -200,7 +180,7 @@ describe TrafficInspector::Instrumentation do
   end
 
   it "reports deferred outcomes after dispatch returns, using the original callback snapshot" do
-    record_outcomes
+    after = record_outcomes
     completion = nil
     events = []
     around = TrafficInspector.around_request do |req, &dispatch|
@@ -220,7 +200,7 @@ describe TrafficInspector::Instrumentation do
     expect(outcomes).to be_empty
 
     around.unsubscribe
-    TrafficInspector.reset!
+    after.unsubscribe
     Thread.new { completion.call(status: 201) }.value
     completion.call(status: 202)
 

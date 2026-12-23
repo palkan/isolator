@@ -11,7 +11,7 @@ module TrafficInspector
       end
 
       def perform
-        return super unless Adapters.active? && @traffic_inspector_method
+        return super unless TrafficInspector.active? && @traffic_inspector_method
 
         traffic_inspector_dispatch { super }
       end
@@ -57,7 +57,7 @@ module TrafficInspector
 
       module Multi
         def add(easy)
-          return super unless Adapters.active? && !easy_handles.include?(easy)
+          return super unless TrafficInspector.active? && !easy_handles.include?(easy)
 
           easy.traffic_inspector_dispatch { super }
         end

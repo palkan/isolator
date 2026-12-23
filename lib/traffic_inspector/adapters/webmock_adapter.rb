@@ -6,7 +6,7 @@ module TrafficInspector
       private
 
       def evaluate_response_for_request(response, request)
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
         if Adapters.active_request?(request.method, request.uri)
           return Adapters.dispatch(nil) { super }
         end

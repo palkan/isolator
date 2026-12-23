@@ -6,7 +6,7 @@ module TrafficInspector
   module Adapters
     module NetHttpAdapter
       def request(req, body = nil, &)
-        return super unless started? && Adapters.active?
+        return super unless started? && TrafficInspector.active?
 
         attempt = Request.new(
           method: req.method, scheme: use_ssl? ? :https : :http,

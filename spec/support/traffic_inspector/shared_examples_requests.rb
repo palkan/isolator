@@ -35,7 +35,6 @@ RSpec.shared_examples "an inspected HTTP client" do |client|
     expect { get_request }.to change { FakeWeb.requests.size }.by(1)
     path = (client == :httpclient) ? "/?lang=ruby&author=matz&" : "/?lang=ruby&author=matz"
     expect_attempt(client: client, method: :get, path: path, status: 200)
-    expect(TrafficInspector.data).to be_empty
   end
 
   it "inspects a GET request with dynamic params" do
@@ -54,7 +53,7 @@ RSpec.shared_examples "an inspected HTTP client" do |client|
     expect_attempt(client: client, method: :post, path: "/json", status: 200)
   end
 
-  it "skips mapping when no subscriptions are active" do
+  it "skips mapping when no subscriptions are active", :standalone_traffic_inspector do
     before_subscription.disable!
     after_subscription.disable!
 

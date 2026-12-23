@@ -17,10 +17,6 @@ module TrafficInspector
         VCRAdapter.install if defined?(VCRAdapter)
       end
 
-      def active?
-        TrafficInspector.active? || TrafficInspector.enabled?
-      end
-
       def instrument(request, **)
         TrafficInspector.instrument(request, **) do |*args|
           # Simulated requests have no underlying transport to correlate.

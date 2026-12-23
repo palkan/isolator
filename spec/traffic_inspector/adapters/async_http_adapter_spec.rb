@@ -29,9 +29,9 @@ describe Async::HTTP::Internet do
   end
 
   it "skips inactive subscriptions" do
-    before_subscription.default_enabled = false
-    after_subscription.default_enabled = false
     with_internet do |internet|
+      before_subscription.disable!
+      after_subscription.disable!
       expect(internet.get(url).read).to eq "OK"
     end
     expect(captured_requests).to be_empty

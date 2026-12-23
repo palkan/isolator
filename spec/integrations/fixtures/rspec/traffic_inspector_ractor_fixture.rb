@@ -18,11 +18,9 @@ describe "TrafficInspector Ractor support" do
         outcomes = []
         before = TrafficInspector.before_request { |attempt| raise "blocked" if attempt.path == "/blocked" }
         after = TrafficInspector.after_request { |attempt, outcome| outcomes << outcome }
-        [before, after].each do |subscription|
-          subscription.default_enabled = false
-          subscription.enable!
-        end
+        before.disable!
         local_activation = [Fiber.new { before.enabled? }.resume, Thread.new { before.enabled? }.value]
+        before.enable!
         result = TrafficInspector.instrument(req, status: ->(response) { response }) { code }
 
         begin
@@ -41,7 +39,7 @@ describe "TrafficInspector Ractor support" do
       initially_active, local_activation, result, outcomes, finally_active = worker.respond_to?(:value) ? worker.value : worker.take
 
       expect(initially_active).to be false
-      expect(local_activation).to eq [false, false]
+      expect(local_activation).to eq [true, true]
       expect(result).to eq(200 + index)
       expect(outcomes.size).to eq 2
       expect(outcomes.first.status).to eq result

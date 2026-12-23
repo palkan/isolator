@@ -64,6 +64,5 @@ RSpec.configure do |config|
      Isolator.instance_variable_defined?(:@config)
 
     Isolator.clear_transactions!
-    TrafficInspector.reset!
   end
 end

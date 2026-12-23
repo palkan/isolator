@@ -4,7 +4,7 @@ module TrafficInspector
   module Adapters
     module NetHttp2Adapter
       def call(method, path, options = {})
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
 
         request = prepare_request(method, path, options)
 
@@ -15,7 +15,7 @@ module TrafficInspector
       end
 
       def call_async(request)
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
 
         Adapters.instrument(traffic_inspector_request(request), deferred: true) do |complete|
           status = nil

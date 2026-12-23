@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "isolator/adapters/http"
+load "isolator/adapters/http.rb"
 require "isolator/adapters/background_jobs"
 require "isolator/adapters/mailers"
 require "isolator/adapters/websockets"

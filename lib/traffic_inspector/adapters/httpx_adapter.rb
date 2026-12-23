@@ -6,7 +6,7 @@ module TrafficInspector
       private
 
       def send_request(request, *)
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
 
         uri = request.uri
         attempt = Request.new(

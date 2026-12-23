@@ -5,7 +5,7 @@ if defined?(::Async::HTTP::Client)
     module Adapters
       module AsyncHTTPAdapter
         def call(request)
-          return super unless Adapters.active?
+          return super unless TrafficInspector.active?
 
           uri = URI.parse("#{request.scheme || scheme}://#{request.authority || authority}")
           attempt = Request.new(

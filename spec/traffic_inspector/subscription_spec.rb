@@ -2,12 +2,12 @@
 
 require "spec_helper"
 
-describe TrafficInspector::Subscription do
+describe TrafficInspector::Subscription, :standalone_traffic_inspector do
   let(:callback) { ->(request) {} }
 
   it "allows consumers to enable and disable their own subscriptions" do
     first = TrafficInspector.before_request(&callback)
-    first.default_enabled = false
+    first.disable!
     second = TrafficInspector.before_request(&callback)
 
     expect(first).not_to be_enabled
@@ -25,27 +25,9 @@ describe TrafficInspector::Subscription do
     expect(TrafficInspector).not_to be_active
   end
 
-  it "uses Ractor-wide defaults with fiber-local activation overrides" do
-    disabled = TrafficInspector.before_request(&callback)
-    disabled.default_enabled = false
-    enabled = TrafficInspector.before_request(&callback)
-    disabled.enable!
-    enabled.disable!
-
-    expect([disabled.enabled?, enabled.enabled?]).to eq [true, false]
-    expect(Fiber.new { [disabled.enabled?, enabled.enabled?] }.resume).to eq [false, true]
-    expect(Thread.new { [disabled.enabled?, enabled.enabled?] }.value).to eq [false, true]
-
-    disabled.reset_activation!
-    enabled.reset_activation!
-    expect([disabled.enabled?, enabled.enabled?]).to eq [false, true]
-  end
-
-  it "allows a consumer to change the default for other execution contexts" do
+  it "keeps activation changes local to the current fiber" do
     subscription = TrafficInspector.before_request(&callback)
-    subscription.default_enabled = false
     subscription.disable!
-    subscription.default_enabled = true
 
     expect(subscription).not_to be_enabled
     expect(Fiber.new { subscription.enabled? }.resume).to be true
@@ -57,7 +39,6 @@ describe TrafficInspector::Subscription do
 
   it "removes a subscription even if another fiber enabled it" do
     subscription = TrafficInspector.before_request(&callback)
-    subscription.default_enabled = false
     fiber = Fiber.new do
       subscription.enable!
       Fiber.yield subscription.enabled?
@@ -73,12 +54,13 @@ describe TrafficInspector::Subscription do
     expect(TrafficInspector).not_to be_active
   end
 
-  it "resets subscriptions with TrafficInspector" do
-    subscription = TrafficInspector.before_request(&callback)
-    TrafficInspector.reset!
+  it "clears subscriptions from a registry" do
+    subscriptions = TrafficInspector::Subscriptions.new
+    subscription = subscriptions.subscribe(:before, callback)
+    subscriptions.clear
 
     expect(subscription).not_to be_enabled
-    expect(TrafficInspector).not_to be_active
+    expect(subscriptions).not_to be_active
   end
 
   it "registers a callable or a block for a specific callback type" do

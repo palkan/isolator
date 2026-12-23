@@ -1,17 +1,13 @@
 # frozen_string_literal: true
 
 module TrafficInspector
-  # A consumer owns its own subscription. Its default applies across the Ractor,
-  # while explicit activation overrides apply only to the current fiber.
+  # Subscriptions are shared within a Ractor. Overrides apply to the current fiber.
   class Subscription
-    attr_accessor :default_enabled
-
     def initialize(subscriptions, callback)
       raise ArgumentError, "Request callback must be callable" unless callback.respond_to?(:call)
 
       @subscriptions = subscriptions
       @callback = callback
-      @default_enabled = true
       @subscribed = true
     end
 
@@ -22,22 +18,25 @@ module TrafficInspector
     def enabled?
       return false unless @subscribed
 
-      override = Thread.current[:traffic_inspector_subscription_overrides]&.[](self)
-      override.nil? ? !!default_enabled : override
+      !Thread.current[:traffic_inspector_disabled_subscriptions]&.[](self)
     end
 
     def enable!
       return false unless @subscribed
-      overrides[self] = true
+
+      reset_activation!
+      true
     end
 
     def disable!
       return false unless @subscribed
-      overrides[self] = false
+      disabled = Thread.current[:traffic_inspector_disabled_subscriptions] ||= ObjectSpace::WeakMap.new
+      disabled[self] = true
+      false
     end
 
     def reset_activation!
-      Thread.current[:traffic_inspector_subscription_overrides]&.delete(self)
+      Thread.current[:traffic_inspector_disabled_subscriptions]&.delete(self)
     end
 
     def unsubscribe
@@ -45,12 +44,6 @@ module TrafficInspector
       removed = @subscriptions.remove(self)
       reset_activation!
       removed
-    end
-
-    private
-
-    def overrides
-      Thread.current[:traffic_inspector_subscription_overrides] ||= ObjectSpace::WeakMap.new
     end
   end
 end

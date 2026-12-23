@@ -6,7 +6,7 @@ module TrafficInspector
       private
 
       def do_get_block(req, proxy, conn, &)
-        return super unless Adapters.active?
+        return super unless TrafficInspector.active?
 
         uri = req.header.request_uri
         attempt = Request.new(
