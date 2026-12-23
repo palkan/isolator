@@ -31,4 +31,21 @@ describe Ethon do
   end
 
   it_behaves_like "an inspected HTTP client", :ethon
+
+  it "preserves completion errors and allows the handle to be reused" do
+    outcomes = []
+    TrafficInspector.after_request { |_, outcome| outcomes << outcome }
+    failure = RuntimeError.new("completion failed")
+    easy = Ethon::Easy.new
+    easy.http_request(FakeWeb.url, :get)
+    easy.on_complete { raise failure }
+
+    expect { easy.perform }.to raise_error(RuntimeError) { |error| expect(error).to equal(failure) }
+    easy.reset
+    easy.http_request(FakeWeb.url, :get)
+    expect(easy.perform).to eq :ok
+
+    expect(outcomes.map(&:exception_class)).to eq [RuntimeError, nil]
+    expect(outcomes.last.status).to eq 200
+  end
 end

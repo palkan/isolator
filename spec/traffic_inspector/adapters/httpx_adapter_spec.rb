@@ -7,6 +7,31 @@ describe HTTPX do
 
   let(:url) { "#{FakeWeb.url}/?lang=ruby" }
 
+  it "pairs each retry with its own response" do
+    client = HTTPX.plugin(:retries, max_retries: 1, retry_on: ->(response) { response.status == 503 })
+    expect {
+      expect(client.get("#{FakeWeb.url}/unavailable").status).to eq 503
+    }.to change { FakeWeb.requests.size }.by(2)
+
+    expect(captured_requests.map(&:path)).to eq ["/unavailable", "/unavailable"]
+    expect(captured_requests.first).not_to equal(captured_requests.last)
+    expect(captured_outcomes.map { |request, outcome| [request.object_id, outcome.status] }).to eq(
+      captured_requests.map { |request| [request.object_id, 503] }
+    )
+  end
+
+  it "checks the redirect target before sending a second request" do
+    TrafficInspector.before_request { |request| raise "blocked" if request.query == "redirected=true" }
+    client = HTTPX.plugin(:follow_redirects)
+
+    expect {
+      expect { client.get("#{FakeWeb.url}/redirect") }.to raise_error("blocked")
+    }.to change { FakeWeb.requests.size }.by(1)
+    expect(captured_requests.map(&:request_uri)).to eq ["/redirect", "/?redirected=true"]
+    expect(captured_outcomes.first.last.status).to eq 302
+    expect(captured_outcomes.last.last).to be_blocked
+  end
+
   it "inspects requests and responses" do
     response = nil
     expect {
@@ -25,6 +50,16 @@ describe HTTPX do
     expect(responses.map(&:status)).to eq [200, 200]
     expect(captured_requests.map(&:request_uri)).to eq ["/?lang=ruby", "/?lang=other"]
     expect(captured_outcomes.map { |_, outcome| outcome.status }).to eq [200, 200]
+  end
+
+  it "keeps identical requests in a batch separate" do
+    expect {
+      expect(HTTPX.request("GET", [url, url]).map(&:status)).to eq [200, 200]
+    }.to change { FakeWeb.requests.size }.by(2)
+
+    expect(captured_requests.size).to eq 2
+    expect(captured_requests.first).not_to equal(captured_requests.last)
+    expect(captured_outcomes.map { |request, _| request.object_id }).to match_array(captured_requests.map(&:object_id))
   end
 
   it "preserves lazy streaming responses" do

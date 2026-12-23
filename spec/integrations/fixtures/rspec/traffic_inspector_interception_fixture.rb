@@ -111,6 +111,31 @@ describe "HTTP stubs and replays" do
     expect(outcomes.first.last.status).to eq 200
   end
 
+  it "keeps simultaneous identical stubbed requests separate" do
+    stub_request(:get, url).to_return(status: 200, body: "Stubbed")
+    entered = Queue.new
+    release = Queue.new
+    TrafficInspector.around_request do |request, &dispatch|
+      entered << request
+      release.pop
+      dispatch.call
+    end
+
+    workers = Array.new(2) { Thread.new { Net::HTTP.get(URI(url)) } }
+    begin
+      2.times { expect(entered.pop(timeout: 5)).to be_a(TrafficInspector::Request) }
+    ensure
+      release.close
+      workers.each(&:join)
+    end
+
+    expect(workers.map(&:value)).to eq ["Stubbed", "Stubbed"]
+    expect(requests.size).to eq 2
+    expect(requests.first).not_to equal(requests.last)
+    expect(outcomes.map { |request, _| request.object_id }).to match_array(requests.map(&:object_id))
+    expect(outcomes.map { |_, outcome| outcome.status }).to eq [200, 200]
+  end
+
   it "reports a stubbed transport once in log-only mode" do
     stub_request(:get, "#{FakeWeb.url}/").to_return(status: 200, body: "Stubbed")
     Isolator.config.raise_exceptions = false

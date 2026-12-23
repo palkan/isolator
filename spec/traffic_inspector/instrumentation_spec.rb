@@ -46,6 +46,7 @@ describe TrafficInspector::Instrumentation, :standalone_traffic_inspector do
     outcome = events[7].last
     expect(events[7..]).to eq [[:first, :after, request, outcome], [:second, :after, request, outcome]]
     expect(outcome.status).to eq 202
+    expect(outcome.retry_count).to be_nil
     expect(outcome).to be_dispatched
     expect(outcome).not_to be_failed
     expect(outcome.exception_class).to be_nil

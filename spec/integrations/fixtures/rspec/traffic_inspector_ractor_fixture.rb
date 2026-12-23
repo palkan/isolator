@@ -56,6 +56,26 @@ describe "TrafficInspector Ractor support" do
     expect(main_calls).to eq [request]
   end
 
+  it "completes a deferred request on another thread in a worker Ractor" do
+    worker = Ractor.new do
+      request = TrafficInspector::Request.new(method: :get, scheme: :https, host: "example.com",
+        port: 443, path: "/", client: :custom)
+      events = []
+      subscription = TrafficInspector.after_request { |req, outcome| events << [req, outcome] }
+      completion = TrafficInspector.instrument(request, deferred: true) { |complete| complete }
+      subscription.unsubscribe
+      Thread.new { completion.call(status: 204) }.value
+      completion.call(status: 500)
+      events
+    end
+
+    events = worker.respond_to?(:value) ? worker.value : worker.take
+    expect(events.size).to eq 1
+    expect(events.first.first.client).to eq :custom
+    expect(events.first.last.status).to eq 204
+    expect(events.first.last).to be_dispatched
+  end
+
   it "inspects real Net::HTTP requests in a worker Ractor" do
     TrafficInspector.activate
 

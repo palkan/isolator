@@ -35,11 +35,11 @@ module TrafficInspector
 
     # Deferred dispatch receives a completion callback, which the adapter calls
     # when the client reports the final outcome.
-    def instrument(request, status: nil, deferred: false, &)
+    def instrument(request, status: nil, retry_count: nil, deferred: false, &)
       callbacks = subscriptions.snapshot
       return deferred ? yield(->(**) {}) : yield if callbacks.empty?
 
-      Instrumentation.new(request, callbacks, status: status, deferred: deferred).call(&)
+      Instrumentation.new(request, callbacks, status: status, retry_count: retry_count, deferred: deferred).call(&)
     end
 
     def activate

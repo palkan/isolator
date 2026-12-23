@@ -27,6 +27,17 @@ module FakeWeb
         requests << req.request_method
         res["content-type"] = "text/html;charset=utf-8"
         case [req.request_method, req.path]
+        when ["GET", "/redirect"]
+          res.status = 302
+          res["location"] = "/?redirected=true"
+        when ["GET", "/unavailable"]
+          res.status = 503
+        when ["GET", "/stream"]
+          res.chunked = true
+          res.body = ->(out) {
+            out.write("first")
+            out.write("second")
+          }
         when ["GET", "/"]
           res.status = 200
           res.body = "OK"

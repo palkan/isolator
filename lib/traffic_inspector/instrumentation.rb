@@ -6,10 +6,11 @@ module TrafficInspector
   # The lifecycle of a single attempt. Its subscription snapshot
   # stays fixed even when callbacks change subscription state.
   class Instrumentation
-    def initialize(request, callbacks, status:, deferred: false)
+    def initialize(request, callbacks, status:, retry_count: nil, deferred: false)
       @request = request
       @callbacks = callbacks
       @extract_status = status
+      @extract_retry_count = retry_count
       @dispatched = false
       @status = nil
       @failure = nil
@@ -33,6 +34,7 @@ module TrafficInspector
       else
         notify_after(Outcome.new(
           status: @status,
+          retry_count: @retry_count,
           exception_class: @failure&.class,
           duration: Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at,
           dispatched: @dispatched
@@ -82,6 +84,8 @@ module TrafficInspector
       status = @extract_status&.call(@result)
       @status = Integer(status) unless status.nil?
       @result
+    ensure
+      @retry_count = @extract_retry_count&.call
     end
 
     def notify_after(outcome)
