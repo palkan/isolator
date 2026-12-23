@@ -4,45 +4,34 @@ module TrafficInspector
   module Adapters
     module VCRAdapter
       def self.install
-        ::VCR::RequestHandler.prepend(self) if defined?(::VCR::RequestHandler)
+        return unless defined?(::VCR::RequestHandler)
+
+        ::VCR::RequestHandler.subclasses.each { |handler| handler.prepend(self) }
       end
 
       private
 
-      def set_typed_request_for_after_hook(request_type)
-        result = super
-        return result unless request_type == :stubbed_by_vcr && TrafficInspector.enabled?
-        return result if library_name == :webmock && defined?(WebMockAdapter)
+      def on_stubbed_by_vcr_request
+        return super unless Adapters.active?
+        return super if library_name == :webmock && defined?(WebMockAdapter)
 
         request = vcr_request
         uri = URI.parse(request.uri)
-        return result if Adapters.active_request?(request.method, uri)
+        if Adapters.active_request?(request.method, uri)
+          return Adapters.dispatch(nil) { super }
+        end
 
-        data_item = DataItem.new(request: DataItem::Request.new(
-          host: uri.host,
-          port: uri.port,
-          method: request.method.to_s.upcase,
-          query: uri.request_uri,
-          headers: request.headers,
-          body: request.body
-        ))
-        TrafficInspector.store(data_item)
-        response = stubbed_response
-        data_item.response = DataItem::Response.new(
-          status: response.status.code.to_i,
-          headers: response.headers,
-          body: response.body,
-          timing: 0.0
+        attempt = Request.new(
+          method: request.method, scheme: uri.scheme, host: uri.host,
+          port: uri.port, path: uri.request_uri, client: :vcr
         )
-        TrafficInspector.notify_response(data_item)
-        result
+
+        Adapters.instrument(attempt, status: ->(_) { stubbed_response.status.code }) { super }
       end
     end
   end
 end
 
-TrafficInspector::Adapters::VCRAdapter.install
 ::VCR.configuration.after_library_hooks_loaded do
   TrafficInspector::Adapters.activate
-  TrafficInspector::Adapters::VCRAdapter.install
 end

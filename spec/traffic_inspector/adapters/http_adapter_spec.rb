@@ -15,5 +15,5 @@ describe HTTP do
       headers: {"Content-Type" => "application/json; charset=utf-8"})
   end
 
-  it_behaves_like "an inspected HTTP client", "http"
+  it_behaves_like "an inspected HTTP client", :http
 end

@@ -3,20 +3,22 @@
 module TrafficInspector
   class DispatchError < StandardError; end
 
-  # The synchronous lifecycle of a single attempt. Its subscription snapshot
+  # The lifecycle of a single attempt. Its subscription snapshot
   # stays fixed even when callbacks change subscription state.
   class Instrumentation
-    def initialize(request, callbacks, status:)
+    def initialize(request, callbacks, status:, deferred: false)
       @request = request
       @callbacks = callbacks
       @extract_status = status
       @dispatched = false
       @status = nil
       @failure = nil
+      @deferred = deferred
     end
 
     def call(&dispatch)
-      started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      @started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      @completion = DeferredCompletion.new(@started_at, method(:notify_after)) if @deferred
       @callbacks.before.each { |callback| callback.call(@request) }
 
       invoke_around(0, dispatch)
@@ -26,7 +28,16 @@ module TrafficInspector
       @failure ||= error
       raise @failure
     ensure
-      notify_after(started_at)
+      if @completion
+        @completion.finish_dispatch(@failure, @dispatched)
+      else
+        notify_after(Outcome.new(
+          status: @status,
+          exception_class: @failure&.class,
+          duration: Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at,
+          dispatched: @dispatched
+        ))
+      end
     end
 
     private
@@ -67,20 +78,13 @@ module TrafficInspector
 
     def perform(dispatch)
       @dispatched = true
-      @result = dispatch.call
+      @result = @completion ? dispatch.call(@completion.method(:complete)) : dispatch.call
       status = @extract_status&.call(@result)
       @status = Integer(status) unless status.nil?
       @result
     end
 
-    def notify_after(started_at)
-      outcome = Outcome.new(
-        status: @status,
-        exception_class: @failure&.class,
-        duration: Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at,
-        dispatched: @dispatched
-      )
-
+    def notify_after(outcome)
       callback_error = nil
       @callbacks.after.each do |callback|
         callback.call(@request, outcome)
@@ -88,7 +92,55 @@ module TrafficInspector
         callback_error ||= error
       end
 
-      raise callback_error if callback_error && !@failure
+      raise callback_error if callback_error && !outcome.failed?
+    end
+
+    # An asynchronous client can complete an attempt during dispatch or later,
+    # possibly on another thread. Report once, after the around callbacks exit.
+    class DeferredCompletion
+      def initialize(started_at, notify)
+        @started_at = started_at
+        @notify = notify
+        @lock = Mutex.new
+        @dispatch_finished = false
+        @outcome = nil
+      end
+
+      def complete(status: nil, exception_class: nil)
+        outcome = @lock.synchronize do
+          return if @outcome
+
+          @outcome = build_outcome(status, exception_class, true)
+          @outcome if @dispatch_finished
+        end
+        report(outcome) if outcome
+      end
+
+      def finish_dispatch(failure, dispatched)
+        outcome = @lock.synchronize do
+          @dispatch_finished = true
+          @outcome = build_outcome(nil, failure.class, dispatched) if failure
+          @outcome
+        end
+        report(outcome) if outcome
+      end
+
+      private
+
+      def report(outcome)
+        @notify.call(outcome)
+      ensure
+        @notify = nil
+      end
+
+      def build_outcome(status, exception_class, dispatched)
+        Outcome.new(
+          status: status,
+          exception_class: exception_class,
+          duration: Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at,
+          dispatched: dispatched
+        )
+      end
     end
   end
 end

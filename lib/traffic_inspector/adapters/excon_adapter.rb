@@ -2,47 +2,18 @@
 
 module TrafficInspector
   module Adapters
-    # Excon adapter
     module ExconAdapter
       def request(params = {}, &)
-        data_item = request_traffic_inspector_before(params)
-
-        bm = Benchmark.realtime do
-          @response = Adapters.dispatch(data_item) { super(params, &) }
-        end
-
-        request_traffic_inspector_after(params, bm, data_item)
-        @response
-      end
-
-      private
-
-      def request_traffic_inspector_before(params)
-        return unless TrafficInspector.enabled?
+        return super unless Adapters.active?
 
         datum = data.merge(params)
-        data_item = TrafficInspector::DataItem.new
-        data_item.request = TrafficInspector::DataItem::Request.new(host: datum[:host],
-          method: datum[:method],
-          query: datum[:path] + ::Excon::Utils.query_string(datum),
-          headers: datum[:headers] || {},
-          body: datum[:body].to_s,
-          port: datum[:port])
+        attempt = Request.new(
+          method: datum[:method], scheme: datum[:scheme], host: datum[:host],
+          port: datum[:port], path: datum[:path].to_s + ::Excon::Utils.query_string(datum),
+          client: :excon
+        )
 
-        TrafficInspector.store(data_item)
-
-        data_item
-      end
-
-      def request_traffic_inspector_after(_params, benchmark, data_item)
-        return unless TrafficInspector.enabled?
-
-        data_item.response = TrafficInspector::DataItem::Response.new(status: @response.status,
-          headers: @response.headers,
-          body: @response.body,
-          timing: benchmark)
-
-        TrafficInspector.notify_response(data_item)
+        Adapters.instrument(attempt, status: ->(response) { response.status }) { super }
       end
     end
   end

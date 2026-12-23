@@ -6,33 +6,25 @@ module TrafficInspector
       private
 
       def send_request(request, *)
-        return super unless TrafficInspector.enabled?
+        return super unless Adapters.active?
 
-        body = request.body
-        data_item = DataItem.new(request: DataItem::Request.new(
-          host: request.uri.host,
-          port: request.uri.port,
-          method: request.verb,
-          query: request.path,
-          headers: request.headers.to_h,
-          body: (body.to_s unless body.respond_to?(:read) || body.unbounded_body?)
-        ))
-        TrafficInspector.store(data_item)
+        uri = request.uri
+        attempt = Request.new(
+          method: request.verb, scheme: uri.scheme, host: uri.host,
+          port: uri.port, path: request.path, client: :httpx
+        )
 
-        started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        request.once(:response) do |response|
-          if response.is_a?(::HTTPX::Response)
-            data_item.response = DataItem::Response.new(
-              status: response.status,
-              headers: response.headers.to_h,
-              body: response.body.to_s,
-              timing: Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
-            )
-            TrafficInspector.notify_response(data_item)
+        Adapters.instrument(attempt, deferred: true) do |complete|
+          request.once(:response) do |response|
+            if response.is_a?(::HTTPX::ErrorResponse)
+              complete.call(exception_class: response.error.class)
+            else
+              complete.call(status: response.status)
+            end
           end
-        end
 
-        Adapters.dispatch(data_item) { super }
+          super
+        end
       end
     end
   end

@@ -17,6 +17,9 @@ WebMock.allow_net_connect!
 describe "HTTP stubs and replays" do
   include WebMock::API
 
+  let(:requests) { [] }
+  let(:outcomes) { [] }
+
   around do |example|
     Dir.mktmpdir do |directory|
       VCR.configure do |config|
@@ -25,7 +28,9 @@ describe "HTTP stubs and replays" do
         config.allow_http_connections_when_no_cassette = true
       end
 
-      TrafficInspector.enable!
+      TrafficInspector.activate
+      TrafficInspector.before_request { |request| requests << request }
+      TrafficInspector.after_request { |request, outcome| outcomes << [request, outcome] }
       example.run
     end
   ensure
@@ -35,47 +40,77 @@ describe "HTTP stubs and replays" do
 
   let(:url) { "#{FakeWeb.url}/?lang=ruby" }
 
-  it "stores a WebMock stub loaded after TrafficInspector" do
+  it "inspects a WebMock stub loaded after TrafficInspector" do
     stub_request(:get, url).to_return(status: 201, body: "Stubbed", headers: {"x-test" => "yes"})
 
     expect { expect(Net::HTTP.get(URI(url))).to eq "Stubbed" }.not_to change { FakeWeb.requests.size }
-    expect(TrafficInspector.data.size).to eq 1
-    item = TrafficInspector.data.first
-    expect(item.request.to_h).to include(method: "GET", host: "127.0.0.1", port: FakeWeb.port, query: "/?lang=ruby")
-    expect(item.response.to_h).to include(status: 201, body: "Stubbed", headers: include("X-Test" => "yes"))
+    expect(requests).to eq [TrafficInspector::Request.new(method: :get, scheme: :http, host: "127.0.0.1",
+      port: FakeWeb.port, path: "/?lang=ruby", client: :webmock)]
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.first).to equal(requests.first)
+    expect(outcomes.first.last.status).to eq 201
+  end
+
+  it "blocks a dynamic stub before evaluating its response" do
+    stub_request(:get, url).to_return { raise "stub evaluated" }
+    TrafficInspector.before_request { raise "blocked" }
+
+    expect { Net::HTTP.get(URI(url)) }.to raise_error("blocked")
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last).to be_blocked
   end
 
   it "preserves a simulated network failure" do
     stub_request(:get, url).to_raise(SocketError)
 
     expect { Net::HTTP.get(URI(url)) }.to raise_error(SocketError)
-    expect(TrafficInspector.data.size).to eq 1
-    expect(TrafficInspector.data.first.response).to be_nil
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last.exception_class).to eq SocketError
   end
 
   it "does not duplicate a stubbed Excon request" do
     stub_request(:get, "#{FakeWeb.url}/").to_return(status: 200, body: "Stubbed")
 
     expect(Excon.get(FakeWeb.url).body).to eq "Stubbed"
-    expect(TrafficInspector.data.size).to eq 1
-    expect(TrafficInspector.data.first.response.body).to eq "Stubbed"
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last.status).to eq 200
   end
 
-  it "stores real requests and WebMock cassette replays once each" do
+  it "inspects nested stubbed requests independently" do
+    calls = 0
+    stub_request(:get, url).to_return do
+      calls += 1
+      Net::HTTP.get(URI(url)) if calls == 1
+      {status: 200, body: "OK"}
+    end
+
+    expect(Net::HTTP.get(URI(url))).to eq "OK"
+    expect(calls).to eq 2
+    expect(requests.size).to eq 2
+    expect(outcomes.size).to eq 2
+  end
+
+  it "inspects real requests and WebMock cassette replays once each" do
     VCR.use_cassette("webmock", record: :once) do
       expect { expect(Net::HTTP.get(URI(url))).to eq "OK" }.to change { FakeWeb.requests.size }.by(1)
     end
-    expect(TrafficInspector.data.size).to eq 1
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
 
-    TrafficInspector.clear!
+    requests.clear
+    outcomes.clear
     VCR.use_cassette("webmock", record: :none) do
       expect { expect(Net::HTTP.get(URI(url))).to eq "OK" }.not_to change { FakeWeb.requests.size }
     end
-    expect(TrafficInspector.data.size).to eq 1
-    expect(TrafficInspector.data.first.response.body).to eq "OK"
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last.status).to eq 200
   end
 
-  it "stores and blocks Faraday cassette replays" do
+  it "inspects and blocks Faraday cassette replays" do
     connection = Faraday.new do |builder|
       builder.use VCR::Middleware::Faraday
       builder.adapter :net_http
@@ -84,14 +119,30 @@ describe "HTTP stubs and replays" do
     VCR.use_cassette("faraday", record: :once) do
       expect { expect(connection.get(url).body).to eq "OK" }.to change { FakeWeb.requests.size }.by(1)
     end
-    expect(TrafficInspector.data.size).to eq 1
-    TrafficInspector.clear!
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
+    requests.clear
+    outcomes.clear
 
     VCR.use_cassette("faraday", record: :none) do
       expect { expect(connection.get(url).body).to eq "OK" }.not_to change { FakeWeb.requests.size }
     end
-    expect(TrafficInspector.data.size).to eq 1
-    expect(TrafficInspector.data.first.response.body).to eq "OK"
+    expect(requests.size).to eq 1
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last.status).to eq 200
+
+    events = []
+    subscription = TrafficInspector.around_request do |request, &dispatch|
+      events << [:before, request.client]
+      response = dispatch.call
+      events << [:after, response.status]
+    end
+
+    VCR.use_cassette("faraday", record: :none) do
+      expect(connection.get(url).body).to eq "OK"
+    end
+    expect(events).to eq [[:before, :vcr], [:after, 200]]
+    subscription.unsubscribe
 
     VCR.use_cassette("faraday", record: :none) do
       Isolator.incr_transactions!(42)

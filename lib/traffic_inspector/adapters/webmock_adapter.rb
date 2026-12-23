@@ -3,39 +3,29 @@
 module TrafficInspector
   module Adapters
     module WebMockAdapter
-      # Distinguish simulated requests handled by Isolator's legacy WebMock adapter.
-      class StubbedDataItem < DataItem
-      end
+      private
 
-      def response_for_request(request, ...)
-        return super unless TrafficInspector.enabled?
-
-        response = nil
-        timing = Benchmark.realtime { response = super }
-        return response unless response
-        return response if Adapters.active_request?(request.method, request.uri)
+      def evaluate_response_for_request(response, request)
+        return super unless Adapters.active?
+        if Adapters.active_request?(request.method, request.uri)
+          return Adapters.dispatch(nil) { super }
+        end
 
         uri = request.uri
-        data_item = StubbedDataItem.new(request: DataItem::Request.new(
-          host: uri.host,
-          port: uri.port,
-          method: request.method.to_s.upcase,
-          query: uri.request_uri,
-          headers: request.headers,
-          body: request.body
-        ))
-        TrafficInspector.store(data_item)
-        return response if response.exception || response.should_timeout
-
-        data_item.response = DataItem::Response.new(
-          status: response.status.first.to_i,
-          headers: response.headers,
-          body: response.body,
-          timing: timing
+        attempt = Request.new(
+          method: request.method, scheme: uri.scheme, host: uri.host,
+          port: uri.port, path: uri.request_uri, client: :webmock
         )
-        TrafficInspector.notify_response(data_item)
 
-        response
+        Adapters.instrument(attempt, deferred: true) do |complete|
+          result = super
+          if result.exception || result.should_timeout
+            complete.call(exception_class: result.exception&.class || Timeout::Error)
+          else
+            complete.call(status: result.status.first)
+          end
+          result
+        end
       end
     end
   end

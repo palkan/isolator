@@ -36,7 +36,7 @@ describe Excon do
     let(:post_json) { subject.post(url, json_params) }
     let(:get_request_dynamic_params) { subject.get(url, headers: headers, query: {lang: "ruby", author: "matz"}) }
 
-    it_behaves_like "an inspected HTTP client", "excon"
+    it_behaves_like "an inspected HTTP client", :excon
   end
 
   context "by connection" do
@@ -47,6 +47,6 @@ describe Excon do
     let(:post_json) { subject.post(json_params) }
     let(:get_request_dynamic_params) { subject.get(headers: headers, query: {lang: "ruby", author: "matz"}) }
 
-    it_behaves_like "an inspected HTTP client", "excon"
+    it_behaves_like "an inspected HTTP client", :excon
   end
 end

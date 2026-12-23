@@ -1,70 +1,86 @@
 # frozen_string_literal: true
 
-RSpec.shared_examples "an inspected HTTP client" do |fixture_directory|
-  let(:data_first_item) { TrafficInspector.data.first }
+RSpec.shared_context "HTTP request subscriptions" do
+  let(:captured_requests) { [] }
+  let(:captured_outcomes) { [] }
+  let(:before_subscription) { TrafficInspector.before_request { |request| captured_requests << request } }
+  let(:after_subscription) { TrafficInspector.after_request { |request, outcome| captured_outcomes << [request, outcome] } }
 
-  it "stores request if enabled", enabled: true do
+  before do
+    before_subscription
+    after_subscription
+  end
+
+  def expect_attempt(client:, method:, path:, status:, port: FakeWeb.port)
+    expect(captured_requests.size).to eq 1
+    request = captured_requests.first
+    expect(request).to eq TrafficInspector::Request.new(
+      method: method, scheme: :http, host: "127.0.0.1",
+      port: port, path: path, client: client
+    )
+    expect(captured_outcomes.size).to eq 1
+    observed_request, outcome = captured_outcomes.first
+    expect(observed_request).to equal(request)
+    expect(outcome.status).to eq status
+    expect(outcome).to be_dispatched
+    expect(outcome).not_to be_failed
+    expect(outcome.duration).to be >= 0
+  end
+end
+
+RSpec.shared_examples "an inspected HTTP client" do |client|
+  include_context "HTTP request subscriptions"
+
+  it "inspects a GET request" do
     expect { get_request }.to change { FakeWeb.requests.size }.by(1)
-    expect(TrafficInspector.data.size).to eq(1)
+    path = (client == :httpclient) ? "/?lang=ruby&author=matz&" : "/?lang=ruby&author=matz"
+    expect_attempt(client: client, method: :get, path: path, status: 200)
+    expect(TrafficInspector.data).to be_empty
   end
 
-  it "stores GET request correctly", enabled: true do
-    get_request
-    expect(data_first_item.to_h).to match_yaml_file("#{fixture_directory}/get_response")
-  end
-
-  it "stores GET request with dynamic params correctly", enabled: true do
-    skip "Not implemented in adapter" unless respond_to?(:get_request_dynamic_params)
+  it "inspects a GET request with dynamic params" do
     get_request_dynamic_params
-    expect(data_first_item.to_h).to match_yaml_file("#{fixture_directory}/get_response_dynamic")
+    path = (client == :excon) ? "/?author=matz&lang=ruby" : "/?lang=ruby&author=matz"
+    expect_attempt(client: client, method: :get, path: path, status: 200)
   end
 
-  it "stores POST request correctly", enabled: true do
+  it "inspects a POST request" do
     post_request
-    expect(data_first_item.to_h).to match_yaml_file("#{fixture_directory}/post_response")
+    expect_attempt(client: client, method: :post, path: "/data?lang=ruby", status: 201)
   end
 
-  it "stores JSON correctly", enabled: true do
+  it "inspects a JSON request" do
     post_json
-    expect(data_first_item.to_h).to match_yaml_file("#{fixture_directory}/json_response")
+    expect_attempt(client: client, method: :post, path: "/json", status: 200)
   end
 
-  it "does not store request if disabled" do
-    get_request
-    expect(TrafficInspector.data).to be_empty
+  it "skips mapping when no subscriptions are active" do
+    before_subscription.disable!
+    after_subscription.disable!
+
+    expect(TrafficInspector::Request).not_to receive(:new)
+    expect { get_request }.to change { FakeWeb.requests.size }.by(1)
+    expect(captured_requests).to be_empty
+    expect(captured_outcomes).to be_empty
   end
 
-  it "does not store if storage disabled", enabled: true do
-    TrafficInspector.config.store = false
-    get_request
-    expect(TrafficInspector.data).to be_empty
+  it "blocks dispatch and reports the failure when a before callback raises" do
+    error = Class.new(StandardError)
+    TrafficInspector.before_request { raise error, "blocked" }
+
+    expect { expect { get_request }.to raise_error(error, "blocked") }.not_to change { FakeWeb.requests.size }
+    expect(captured_requests.size).to eq 1
+    expect(captured_outcomes.size).to eq 1
+    expect(captured_outcomes.first.last).to be_blocked
+    expect(captured_outcomes.first.last.exception_class).to eq error
   end
 
-  context "with url_whitelist", enabled: true do
-    it "stores data with matched url" do
-      TrafficInspector.config.url_whitelist = /127\.0\.0\.1:#{FakeWeb.port}/
-      get_request
-      expect(TrafficInspector.data).not_to be_empty
-    end
-
-    it "does not store requests with different url" do
-      TrafficInspector.config.url_whitelist = /example.com/
-      get_request
-      expect(TrafficInspector.data).to be_empty
-    end
-  end
-
-  context "with url_blacklist", enabled: true do
-    it "does not store data with matched url" do
-      TrafficInspector.config.url_blacklist = /127\.0\.0\.1:#{FakeWeb.port}/
-      get_request
-      expect(TrafficInspector.data).to be_empty
-    end
-
-    it "stores requests with different url" do
-      TrafficInspector.config.url_blacklist = /example.com/
-      get_request
-      expect(TrafficInspector.data).not_to be_empty
-    end
+  it "preserves Isolator transaction checks" do
+    expect {
+      User.transaction do
+        User.first
+        expect { get_request }.to raise_error(Isolator::HTTPError, %r{GET 127\.0\.0\.1:#{FakeWeb.port}/})
+      end
+    }.not_to change { FakeWeb.requests.size }
   end
 end

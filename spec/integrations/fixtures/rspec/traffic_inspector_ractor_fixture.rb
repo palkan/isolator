@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 require "traffic_inspector/core"
+require_relative "../../../support/fake_web"
 
 describe "TrafficInspector Ractor support" do
+  after { TrafficInspector.reset! }
+
   it "keeps callbacks and activation local while sharing immutable request and outcome values" do
     request = TrafficInspector::Request.new(method: :get, scheme: :https,
       host: "example.com", port: 443, path: "/", client: :net_http)
@@ -53,5 +56,41 @@ describe "TrafficInspector Ractor support" do
     expect(TrafficInspector).to be_active
     TrafficInspector.instrument(request) { :response }
     expect(main_calls).to eq [request]
+  end
+
+  it "inspects real Net::HTTP requests in a worker Ractor" do
+    TrafficInspector.activate
+
+    worker = Ractor.new(FakeWeb.port) do |port|
+      requests = []
+      outcomes = []
+      TrafficInspector.before_request do |request|
+        requests << request
+        raise "blocked" if request.path == "/blocked"
+      end
+      TrafficInspector.after_request { |request, outcome| outcomes << outcome }
+
+      http = Net::HTTP.new("127.0.0.1", port, nil)
+      # Timeout's global state is inaccessible from worker Ractors on Ruby 3.4.
+      http.open_timeout = nil
+      response = http.get("/")
+
+      begin
+        http.get("/blocked")
+      rescue RuntimeError => error
+        raise unless error.message == "blocked"
+      end
+
+      [response.body, requests, outcomes]
+    end
+
+    body, requests, outcomes = worker.respond_to?(:value) ? worker.value : worker.take
+    expect(body).to eq "OK"
+    expect(requests.map(&:path)).to eq ["/", "/blocked"]
+    expect(requests.map(&:client)).to eq [:net_http, :net_http]
+    expect(outcomes.first.status).to eq 200
+    expect(outcomes.last).to be_blocked
+    expect(outcomes.last.exception_class).to eq RuntimeError
+    expect(TrafficInspector).not_to be_active
   end
 end

@@ -2,41 +2,31 @@
 
 module TrafficInspector
   module Adapters
-    # HTTP.rb adapter
     module HTTPAdapter
-      def perform(req, opts)
-        inspect_traffic(req) { super }
+      if ::HTTP::Client.private_method_defined?(:perform_once)
+        def perform_once(req, options)
+          inspect_traffic(req) { super }
+        end
+
+        private :perform_once
+      else
+        def perform(req, options)
+          inspect_traffic(req) { super }
+        end
       end
 
       private
 
       def inspect_traffic(req)
-        return yield unless TrafficInspector.enabled?
+        return yield unless Adapters.active?
 
         uri = req.uri
-        data_item = TrafficInspector::DataItem.new(
-          request: TrafficInspector::DataItem::Request.new(
-            host: uri.host,
-            method: req.verb,
-            query: uri.request_uri,
-            headers: req.headers.to_h,
-            body: req.body.source,
-            port: uri.port
-          )
+        attempt = Request.new(
+          method: req.verb, scheme: uri.scheme, host: uri.host,
+          port: uri.port, path: uri.request_uri, client: :http
         )
-        TrafficInspector.store(data_item)
 
-        response = nil
-        timing = Benchmark.realtime { response = Adapters.dispatch(data_item) { yield } }
-
-        data_item.response = TrafficInspector::DataItem::Response.new(
-          status: response.code,
-          headers: response.headers.to_h,
-          body: response.body,
-          timing: timing
-        )
-        TrafficInspector.notify_response(data_item)
-        response
+        Adapters.instrument(attempt, status: ->(response) { response.code }) { yield }
       end
     end
   end

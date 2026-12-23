@@ -3,6 +3,8 @@
 require "spec_helper"
 
 describe NetHttp2::Client do
+  include_context "HTTP request subscriptions"
+
   let(:listener) { TCPServer.new("127.0.0.1", 0) }
   let(:port) { listener.addr[1] }
   let(:client) { described_class.new("http://127.0.0.1:#{port}", connect_timeout: 2) }
@@ -33,21 +35,16 @@ describe NetHttp2::Client do
     server_thread.join
   end
 
-  it "inspects synchronous requests and responses", enabled: true do
+  it "inspects synchronous requests and responses" do
     response = client.call(:post, "/data", params: {lang: "ruby"}, body: "author=Matz",
       headers: {"x-custom" => "value"}, timeout: 2)
 
     expect(response.body).to eq "OK"
     expect(requests.size).to eq 1
-    expect(TrafficInspector.data.size).to eq 1
-    item = TrafficInspector.data.first
-    expect(item.request.to_h).to include(host: "127.0.0.1", port: port,
-      method: "POST", query: "/data?lang=ruby", body: "author=Matz",
-      headers: include("x-custom" => "value"))
-    expect(item.response.to_h).to include(status: 200, body: "OK", timing: 0.0006)
+    expect_attempt(client: :net_http2, method: :post, path: "/data?lang=ruby", status: 200, port: port)
   end
 
-  it "inspects asynchronous requests and preserves callbacks", enabled: true do
+  it "inspects asynchronous requests and preserves callbacks" do
     chunks = Queue.new
     %w[ruby other].each do |lang|
       request = client.prepare_request(:get, "/", params: {lang: lang})
@@ -57,13 +54,16 @@ describe NetHttp2::Client do
     client.join(timeout: 2)
 
     expect([chunks.pop(true), chunks.pop(true)]).to eq ["OK", "OK"]
-    expect(TrafficInspector.data.map { |item| item.request.query }).to eq ["/?lang=ruby", "/?lang=other"]
-    expect(TrafficInspector.data.map { |item| item.response.to_h }).to all(include(status: 200, body: "OK", timing: 0.0006))
+    expect(captured_requests.map(&:request_uri)).to eq ["/?lang=ruby", "/?lang=other"]
+    expect(captured_outcomes.map { |_, outcome| outcome.status }).to eq [200, 200]
   end
 
-  it "does not store disabled requests" do
+  it "skips inactive subscriptions" do
+    before_subscription.disable!
+    after_subscription.disable!
     expect(client.call(:get, "/", timeout: 2).body).to eq "OK"
-    expect(TrafficInspector.data).to be_empty
+    expect(captured_requests).to be_empty
+    expect(captured_outcomes).to be_empty
   end
 
   it "blocks requests within a transaction" do

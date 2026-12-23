@@ -13,8 +13,7 @@ adapter = Isolator.isolate :http, target: TrafficInspector.singleton_class,
 # Preserve the separate WebMock adapter and its ignore rules for simulated requests.
 adapter.ignore_if do |data_item, *|
   Isolator.has_adapter?(:webmock) &&
-    defined?(TrafficInspector::Adapters::WebMockAdapter) &&
-    data_item.is_a?(TrafficInspector::Adapters::WebMockAdapter::StubbedDataItem)
+    data_item.is_a?(TrafficInspector::Legacy::StubbedDataItem)
 end
 
 Isolator.before_isolate do

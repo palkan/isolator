@@ -4,70 +4,67 @@ module TrafficInspector
   module Adapters
     module EthonAdapter
       def http_request(url, action_name, options = {})
-        @traffic_inspector_data_item = nil
-        make_traffic_inspector_request(url, action_name, options)
         result = super
-        if @traffic_inspector_data_item
-          @traffic_inspector_data_item.request.query = request_uri(@url).request_uri
-        end
+        @traffic_inspector_method = options[:customrequest] || action_name
+        @traffic_inspector_port = options[:port]
         result
       end
 
       def perform
-        if @traffic_inspector_data_item
-          @traffic_inspector_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        end
+        return super unless Adapters.active? && @traffic_inspector_method
 
+        traffic_inspector_dispatch { super }
+      end
+
+      def reset
+        @traffic_inspector_method = @traffic_inspector_port = @traffic_inspector_completion = nil
         super
       end
 
       def complete
-        if (data_item = @traffic_inspector_data_item)
-          @traffic_inspector_data_item = nil
+        completion = @traffic_inspector_completion
+        @traffic_inspector_completion = nil
+        status = response_code.nonzero? if completion
+        result = super
+        completion&.call(status: status)
+        result
+      rescue Exception => error # rubocop:disable Lint/RescueException
+        completion&.call(status: status, exception_class: error.class)
+        raise
+      end
 
-          status = @response_headers.scan(%r{HTTP/... (\d{3})}).flatten[0].to_i
-          headers = @response_headers.split(/\r?\n/).drop(1).each_with_object({}) do |item, result|
-            key, value = item.split(": ", 2)
-            result[key] = value
-          end
+      def traffic_inspector_dispatch
+        return yield unless @traffic_inspector_method
 
-          data_item.response = DataItem::Response.new(
-            status: status,
-            headers: headers,
-            body: @response_body,
-            timing: Process.clock_gettime(Process::CLOCK_MONOTONIC) - @traffic_inspector_started_at
-          )
-          TrafficInspector.notify_response(data_item)
+        Adapters.instrument(traffic_inspector_request, deferred: true) do |complete|
+          @traffic_inspector_completion = complete
+          yield
+        rescue Exception # rubocop:disable Lint/RescueException
+          @traffic_inspector_completion = nil
+          raise
         end
-
-        super
       end
 
       private
 
-      def make_traffic_inspector_request(url, action_name, options)
-        return unless TrafficInspector.enabled?
-
-        uri = request_uri(url)
-        data_item = DataItem.new(request: DataItem::Request.new(
-          host: uri.host,
-          method: action_name.upcase,
-          port: options[:port] || uri.port,
-          query: uri.request_uri,
-          headers: options[:headers].to_h,
-          body: options[:body].to_s
-        ))
-        TrafficInspector.store(data_item)
-        @traffic_inspector_data_item = data_item
-        @traffic_inspector_started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      def traffic_inspector_request
+        uri = URI(url.include?("://") ? url : "http://#{url}")
+        Request.new(
+          method: @traffic_inspector_method, scheme: uri.scheme, host: uri.host,
+          port: @traffic_inspector_port || uri.port, path: uri.request_uri, client: :ethon
+        )
       end
 
-      def request_uri(url)
-        url = url.to_s
-        URI(url.include?("://") ? url : "http://#{url}")
+      module Multi
+        def add(easy)
+          return super unless Adapters.active? && !easy_handles.include?(easy)
+
+          easy.traffic_inspector_dispatch { super }
+        end
       end
     end
   end
 end
 
 ::Ethon::Easy.prepend TrafficInspector::Adapters::EthonAdapter if defined?(::Ethon::Easy)
+::Ethon::Multi.prepend TrafficInspector::Adapters::EthonAdapter::Multi if defined?(::Ethon::Multi)

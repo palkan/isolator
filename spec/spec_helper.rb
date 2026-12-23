@@ -59,11 +59,6 @@ RSpec.configure do |config|
     mocks.verify_partial_doubles = true
   end
 
-  config.before(enabled: true) do
-    TrafficInspector.enable!
-    allow_any_instance_of(TrafficInspector::DataItem::Response).to receive(:timing).and_return(0.0006)
-  end
-
   config.after do
     Isolator.remove_instance_variable(:@config) if
      Isolator.instance_variable_defined?(:@config)

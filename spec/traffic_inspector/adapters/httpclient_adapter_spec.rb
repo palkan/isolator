@@ -23,5 +23,5 @@ describe HTTPClient do
     JSONClient.new.post(uri, "lang" => "Ruby", "author" => "Matz")
   end
 
-  it_behaves_like "an inspected HTTP client", "httpclient"
+  it_behaves_like "an inspected HTTP client", :httpclient
 end

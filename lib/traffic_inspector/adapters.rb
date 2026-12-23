@@ -14,26 +14,37 @@ module TrafficInspector
         require_relative "adapters/net_http2_adapter" if defined?(::NetHttp2::Client) && !defined?(NetHttp2Adapter)
         require_relative "adapters/webmock_adapter" if defined?(::WebMock::StubRegistry) && !defined?(WebMockAdapter)
         require_relative "adapters/vcr_adapter" if defined?(::VCR) && !defined?(VCRAdapter)
+        VCRAdapter.install if defined?(VCRAdapter)
+      end
+
+      def active?
+        TrafficInspector.active? || TrafficInspector.enabled?
+      end
+
+      def instrument(request, **)
+        TrafficInspector.instrument(request, **) do |*args|
+          # Simulated requests have no underlying transport to correlate.
+          dispatch(%i[webmock vcr].include?(request.client) ? nil : request) { yield(*args) }
+        end
       end
 
       # Recognize stubs and replays reached through an instrumented transport.
-      def dispatch(data_item)
-        return yield unless data_item
-
+      def dispatch(request)
         previous = Thread.current[:traffic_inspector_dispatch]
-        Thread.current[:traffic_inspector_dispatch] = data_item
+        Thread.current[:traffic_inspector_dispatch] = request
         yield
       ensure
-        Thread.current[:traffic_inspector_dispatch] = previous if data_item
+        Thread.current[:traffic_inspector_dispatch] = previous
       end
 
       def active_request?(method, uri)
-        request = Thread.current[:traffic_inspector_dispatch]&.request
+        request = Thread.current[:traffic_inspector_dispatch]
         request &&
           request.method.to_s.upcase == method.to_s.upcase &&
+          request.scheme == uri.scheme &&
           request.host == uri.host &&
           request.port == uri.port &&
-          same_path?(request.query, uri.request_uri)
+          same_path?(request.request_uri, uri.request_uri)
       end
 
       private

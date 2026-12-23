@@ -12,6 +12,7 @@ require_relative "subscription"
 require_relative "subscriptions"
 require_relative "state"
 require_relative "instrumentation"
+require_relative "legacy"
 require_relative "adapters"
 
 # TrafficInspector inspects HTTP requests.
@@ -45,11 +46,14 @@ module TrafficInspector
       state.subscriptions.active?
     end
 
-    def instrument(request, status: nil, &)
+    # Deferred dispatch receives a completion callback, which the adapter calls
+    # when the client reports the final outcome.
+    def instrument(request, status: nil, deferred: false, &)
       callbacks = state.subscriptions.snapshot
-      return yield if callbacks.empty?
+      callbacks = Legacy.callbacks(request, callbacks) if enabled?
+      return deferred ? yield(->(**) {}) : yield if callbacks.empty?
 
-      Instrumentation.new(request, callbacks, status: status).call(&)
+      Instrumentation.new(request, callbacks, status: status, deferred: deferred).call(&)
     end
 
     def activate

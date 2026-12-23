@@ -31,5 +31,5 @@ describe Net::HTTP do
     http.request(request)
   end
 
-  it_behaves_like "an inspected HTTP client", "net_http"
+  it_behaves_like "an inspected HTTP client", :net_http
 end

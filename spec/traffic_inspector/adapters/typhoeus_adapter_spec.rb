@@ -20,17 +20,21 @@ describe Typhoeus do
       headers: {"Content-Type" => "application/json"}).run
   end
 
-  it "inspects requests made through Hydra", enabled: true do
-    hydra = Typhoeus::Hydra.new
-    first = Typhoeus::Request.new("#{FakeWeb.url}/?lang=ruby")
-    second = Typhoeus::Request.new("#{FakeWeb.url}/?lang=other")
-    hydra.queue(first)
-    hydra.queue(second)
+  context "with Hydra" do
+    include_context "HTTP request subscriptions"
 
-    expect { hydra.run }.to change { FakeWeb.requests.size }.by(2)
-    expect(TrafficInspector.data.map { |item| item.request.query }).to contain_exactly("/?lang=ruby", "/?lang=other")
-    expect(TrafficInspector.data.map { |item| item.response.body }).to eq ["OK", "OK"]
+    it "inspects requests made through Hydra" do
+      hydra = Typhoeus::Hydra.new
+      first = Typhoeus::Request.new("#{FakeWeb.url}/?lang=ruby")
+      second = Typhoeus::Request.new("#{FakeWeb.url}/?lang=other")
+      hydra.queue(first)
+      hydra.queue(second)
+
+      expect { hydra.run }.to change { FakeWeb.requests.size }.by(2)
+      expect(captured_requests.map(&:request_uri)).to contain_exactly("/?lang=ruby", "/?lang=other")
+      expect(captured_outcomes.map { |_, outcome| outcome.status }).to eq [200, 200]
+    end
   end
 
-  it_behaves_like "an inspected HTTP client", "typhoeus"
+  it_behaves_like "an inspected HTTP client", :ethon
 end

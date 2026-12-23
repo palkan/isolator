@@ -59,6 +59,26 @@ describe TrafficInspector::Instrumentation do
     expect(TrafficInspector.instrument(request, status: ->(_) { raise "unexpected status extraction" }) { :response }).to eq :response
   end
 
+  it "keeps legacy storage and its filters independent of subscriptions" do
+    record_outcomes
+    TrafficInspector.enable!
+
+    TrafficInspector.instrument(request, status: ->(_) { 200 }) { :response }
+    expect(TrafficInspector.data.size).to eq 1
+    item = TrafficInspector.data.first
+    expect(item.request.to_h).to include(method: "GET", host: "example.com", port: 443, query: "/events")
+    expect(item.response.status).to eq 200
+
+    TrafficInspector.config.url_blacklist = /example\.com/
+    TrafficInspector.instrument(request, status: ->(_) { 200 }) { :response }
+    expect(TrafficInspector.data.size).to eq 1
+
+    TrafficInspector.disable!
+    TrafficInspector.instrument(request, status: ->(_) { 200 }) { :response }
+    expect(TrafficInspector.data.size).to eq 1
+    expect(outcomes.size).to eq 3
+  end
+
   it "reports a before hook violation to every after hook and skips dispatch" do
     violation = RuntimeError.new("blocked")
     record_outcomes
@@ -177,5 +197,70 @@ describe TrafficInspector::Instrumentation do
     initial.unsubscribe
     TrafficInspector.instrument(request) { events << :dispatch }
     expect(events.last(2)).to eq [:dispatch, :new]
+  end
+
+  it "reports deferred outcomes after dispatch returns, using the original callback snapshot" do
+    record_outcomes
+    completion = nil
+    events = []
+    around = TrafficInspector.around_request do |req, &dispatch|
+      events << :enter
+      dispatch.call
+      events << :exit
+    end
+
+    result = TrafficInspector.instrument(request, deferred: true) do |complete|
+      events << :dispatch
+      completion = complete
+      :queued
+    end
+
+    expect(events).to eq [:enter, :dispatch, :exit]
+    expect(result).to eq :queued
+    expect(outcomes).to be_empty
+
+    around.unsubscribe
+    TrafficInspector.reset!
+    Thread.new { completion.call(status: 201) }.value
+    completion.call(status: 202)
+
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.first).to equal(request)
+    expect(outcomes.first.last.status).to eq 201
+    expect(outcomes.first.last).to be_dispatched
+  end
+
+  it "waits for around callbacks to finish when deferred dispatch completes immediately" do
+    events = []
+    TrafficInspector.around_request do |req, &dispatch|
+      events << :enter
+      dispatch.call
+      events << :exit
+    end
+    TrafficInspector.after_request { |req, outcome| events << outcome.status }
+
+    expect(TrafficInspector.instrument(request, deferred: true) { |complete|
+      complete.call(status: 200)
+      :response
+    }).to eq :response
+    expect(events).to eq [:enter, :exit, 200]
+  end
+
+  it "reports a deferred dispatch failure once even if its completion callback is called later" do
+    record_outcomes
+    failure = IOError.new("failed")
+    completion = nil
+
+    expect {
+      TrafficInspector.instrument(request, deferred: true) do |complete|
+        completion = complete
+        raise failure
+      end
+    }.to raise_error(IOError) { |error| expect(error).to equal(failure) }
+
+    completion.call(status: 200)
+    expect(outcomes.size).to eq 1
+    expect(outcomes.first.last).to be_dispatched
+    expect(outcomes.first.last.exception_class).to eq IOError
   end
 end

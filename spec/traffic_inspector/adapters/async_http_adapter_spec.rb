@@ -5,6 +5,8 @@ require "spec_helper"
 return unless defined?(Async::HTTP::Internet)
 
 describe Async::HTTP::Internet do
+  include_context "HTTP request subscriptions"
+
   let(:url) { "#{FakeWeb.url}/?lang=ruby" }
 
   def with_internet
@@ -16,27 +18,24 @@ describe Async::HTTP::Internet do
     end
   end
 
-  it "inspects requests and preserves the response stream", enabled: true do
+  it "inspects requests and preserves the response stream" do
     with_internet do |internet|
-      TrafficInspector.enable!
       response = internet.post("#{FakeWeb.url}/data?lang=ruby", {"x-custom" => "value"}, "author=Matz")
       expect(response.status).to eq 201
       expect(response.read).to eq "Created"
     end
 
-    expect(TrafficInspector.data.size).to eq 1
-    item = TrafficInspector.data.first
-    expect(item.request.to_h).to include(host: "127.0.0.1", port: FakeWeb.port,
-      method: "POST", query: "/data?lang=ruby", body: "author=Matz",
-      headers: include("x-custom" => "value"))
-    expect(item.response.to_h).to include(status: 201, body: "Created", timing: 0.0006)
+    expect_attempt(client: :async_http, method: :post, path: "/data?lang=ruby", status: 201)
   end
 
-  it "does not store disabled requests" do
+  it "skips inactive subscriptions" do
+    before_subscription.default_enabled = false
+    after_subscription.default_enabled = false
     with_internet do |internet|
       expect(internet.get(url).read).to eq "OK"
     end
-    expect(TrafficInspector.data).to be_empty
+    expect(captured_requests).to be_empty
+    expect(captured_outcomes).to be_empty
   end
 
   it "blocks a request within a transaction" do

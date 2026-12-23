@@ -30,5 +30,5 @@ describe Ethon do
     easy.perform
   end
 
-  it_behaves_like "an inspected HTTP client", "ethon"
+  it_behaves_like "an inspected HTTP client", :ethon
 end
