@@ -139,10 +139,10 @@ module TrafficInspector
 
       def build_outcome(status, exception_class, dispatched)
         Outcome.new(
-          status: status,
-          exception_class: exception_class,
+          status:,
+          exception_class:,
           duration: Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started_at,
-          dispatched: dispatched
+          dispatched:
         )
       end
     end

@@ -2,6 +2,7 @@
 
 RSpec.configure do |config|
   config.before(standalone_traffic_inspector: true) do
+    allow(TrafficInspector::Subscriptions::Shared).to receive(:callbacks).and_return(TrafficInspector::Subscriptions::EMPTY)
     allow(TrafficInspector).to receive(:subscriptions).and_return(TrafficInspector::Subscriptions.new)
   end
 

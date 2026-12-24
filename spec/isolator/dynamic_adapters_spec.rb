@@ -2,91 +2,67 @@
 
 require "spec_helper"
 
-RSpec.describe Isolator, "dynamic adapters" do
-  let(:example_class) do
-    Class.new {
-      def test
-        42
+describe Isolator, ".register_adapter" do
+  let(:adapter) do
+    Class.new(Isolator::Adapter) do
+      def self.install
+        ExampleTarget.prepend(ExampleExtension)
       end
-
-      def sum(a, b)
-        a + b
-      end
-
-      def round(num, precision: 0)
-        num.round(precision)
-      end
-
-      def shout
-        yield.upcase
-      end
-    }
+    end
   end
 
   before do
-    Isolator.remove_adapter(:foo)
+    stub_const("ExampleAdapter", adapter)
+    stub_const("ExampleTarget", Class.new do
+      def call(number, precision: 0)
+        yield number.round(precision)
+      end
+    end)
+    stub_const("ExampleExtension", Module.new do
+      def call(...)
+        ExampleAdapter.check
+        super
+      end
+    end)
+    allow(Isolator).to receive(:adapters).and_return(Isolator::SimpleHashie.new)
   end
 
-  def within_transaction
-    Isolator.incr_transactions!
-    yield
-  ensure
-    Isolator.decr_transactions!
+  it "installs the extension once and forwards arguments, keywords and blocks" do
+    expect(adapter).to receive(:install).once.and_call_original
+    Isolator.register_adapter(:example, adapter)
+    adapter.install!
+    expect(Isolator.adapters.example).to equal(adapter)
+    expect(Isolator.has_adapter?("example")).to be true
+    expect(adapter).to be_installed
+
+    target = ExampleTarget.new
+    expect(target.call(1.23, precision: 1) { |n| n * 2 }).to eq 2.4
+    allow(Isolator).to receive(:within_transaction?).and_return(true)
+    expect { target.call(1) { raise "unexpected dispatch" } }.to raise_error(Isolator::UnsafeOperationError)
   end
 
-  it "checks that the specified method is not called inside a transaction" do
-    expect(Isolator.has_adapter?(:foo)).to eq(false)
-    Isolator.isolate(:foo, target: example_class, method_name: :test)
-
-    expect(Isolator.has_adapter?(:foo)).to eq(true)
-    expect(example_class.new.test).to eq(42)
-
-    within_transaction do
-      expect {
-        example_class.new.test
-      }.to raise_error(Isolator::UnsafeOperationError)
-    end
+  it "allows registration without installation" do
+    Isolator.register_adapter(:example, adapter, install: false)
+    expect(adapter).not_to be_installed
+    expect(ExampleTarget.ancestors).not_to include(ExampleExtension)
+    Isolator.adapters.example.install!
+    expect(ExampleTarget.ancestors).to include(ExampleExtension)
   end
 
-  it "restores original method when removed" do
-    Isolator.isolate(:foo, target: example_class, method_name: :test)
-
-    within_transaction do
-      expect {
-        example_class.new.test
-      }.to raise_error(Isolator::UnsafeOperationError)
-    end
-
-    Isolator.remove_adapter(:foo)
-
-    within_transaction do
-      expect {
-        example_class.new.test
-      }.not_to raise_error
-    end
+  it "rejects duplicate IDs before installing a replacement" do
+    Isolator.register_adapter(:example, adapter)
+    replacement = Class.new(Isolator::Adapter)
+    expect { Isolator.register_adapter("example", replacement) }.to raise_error(/already registered/)
+    expect(Isolator.adapters.example).to equal(adapter)
   end
 
-  it "does nothing when removing non-existing adapter" do
-    expect {
-      Isolator.remove_adapter(:foo)
-    }.not_to raise_error
-  end
-
-  it "supports arguments in the modified method" do
-    Isolator.isolate(:foo, target: example_class, method_name: :sum)
-    expect(example_class.new.sum(10, 25)).to eq(35)
-  end
-
-  it "supports keyword arguments in the modified method" do
-    Isolator.isolate(:foo, target: example_class, method_name: :round)
-
-    expect(example_class.new.round(0.05)).to eq(0)
-    expect(example_class.new.round(0.05, precision: 1)).to eq(0.1)
-  end
-
-  it "supports blocks in the modified method" do
-    Isolator.isolate(:foo, target: example_class, method_name: :shout)
-
-    expect(example_class.new.shout { "hello" }).to eq("HELLO")
+  it "allows retrying a failed installation" do
+    allow(adapter).to receive(:install).and_raise("installation failed")
+    expect { Isolator.register_adapter(:example, adapter) }.to raise_error("installation failed")
+    expect(Isolator.has_adapter?(:example)).to be false
+    expect(adapter).not_to be_installed
+    allow(adapter).to receive(:install).and_call_original
+    Isolator.register_adapter(:example, adapter)
+    expect(adapter).to be_installed
   end
 end

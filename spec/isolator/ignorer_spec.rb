@@ -6,41 +6,19 @@ describe "Ignorer" do
   let(:todo_temp_file) { Tempfile.new(".isolator_todo.yml") }
   let(:todo_path) { todo_temp_file.path }
 
-  before do
-    module ::Isolator::Danger # rubocop:disable Lint/ConstantDefinitionInBlock
-      def self.call_foo(a, b)
-        a + b
-      end
-
-      def self.call_bar(a, b)
-        a + b
-      end
-    end
-
-    Isolator.isolate :todo_foo_adapter,
-      target: ::Isolator::Danger.singleton_class,
-      method_name: :call_foo
-
-    Isolator.isolate :todo_bar_adapter,
-      target: ::Isolator::Danger.singleton_class,
-      method_name: :call_bar
-  end
-
-  after do
-    Isolator.send(:remove_const, "Danger")
-    Isolator.adapters.delete("todo_foo_adapter")
-    Isolator.adapters.delete("todo_bar_adapter")
-  end
+  let(:foo) { Class.new(Isolator::Adapter) }
+  let(:bar) { Class.new(Isolator::Adapter) }
 
   before do
-    allow(Isolator).to receive(:within_transaction?) { true }
+    allow(Isolator).to receive(:adapters).and_return(Isolator::SimpleHashie.new)
+    Isolator.register_adapter(:todo_foo_adapter, foo, install: false)
+    Isolator.register_adapter(:todo_bar_adapter, bar, install: false)
+    allow(Isolator).to receive(:within_transaction?).and_return(true)
   end
-
-  subject { ::Isolator::Danger }
 
   specify do
-    expect { subject.call_foo(1, 2) }.to raise_error(Isolator::UnsafeOperationError)
-    expect { subject.call_bar(1, 2) }.to raise_error(Isolator::UnsafeOperationError)
+    expect { foo.check }.to raise_error(Isolator::UnsafeOperationError)
+    expect { bar.check }.to raise_error(Isolator::UnsafeOperationError)
   end
 
   shared_examples "todos filter" do
@@ -48,9 +26,9 @@ describe "Ignorer" do
       before do
         todo_temp_file.write(%(
           todo_foo_adapter:
-            - spec/isolator/ignorer_spec.rb:61
+            - spec/isolator/ignorer_spec.rb:39
           wrong_adapter:
-            - spec/isolator/ignorer_spec.rb:65
+            - spec/isolator/ignorer_spec.rb:43
         ))
         todo_temp_file.close
 
@@ -58,11 +36,11 @@ describe "Ignorer" do
       end
 
       it "doesn't raise when ignored" do
-        expect { subject.call_foo(1, 2) }.not_to raise_error
+        expect { foo.check }.not_to raise_error
       end
 
       it "raise when wrong operator is ignored" do
-        expect { subject.call_bar(1, 2) }.to raise_error(Isolator::UnsafeOperationError)
+        expect { bar.check }.to raise_error(Isolator::UnsafeOperationError)
       end
     end
 
@@ -78,7 +56,7 @@ describe "Ignorer" do
       end
 
       it "doesn't raise when ignored" do
-        expect { subject.call_foo(1, 2) }.not_to raise_error
+        expect { foo.check }.not_to raise_error
       end
     end
 
@@ -97,8 +75,8 @@ describe "Ignorer" do
       end
 
       it "doesn't raise when ignored", :aggregate_failures do
-        expect { subject.call_foo(1, 2) }.not_to raise_error
-        expect { subject.call_bar(1, 2) }.not_to raise_error
+        expect { foo.check }.not_to raise_error
+        expect { bar.check }.not_to raise_error
       end
     end
   end

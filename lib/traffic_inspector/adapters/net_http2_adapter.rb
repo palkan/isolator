@@ -23,7 +23,7 @@ module TrafficInspector
           request.on(:close) do
             callback = complete
             complete = nil
-            callback&.call(status: status)
+            callback&.call(status:)
           end
 
           super

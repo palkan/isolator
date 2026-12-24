@@ -4,6 +4,8 @@
 
 ## 2.0.0-dev
 
+- Replace adapters DSL with class-based adapters. ([@palkan][])
+
 - Replace `sniffer` with bundled `traffic_inspector` for HTTP interception. ([@palkan][])
 
 - Drop Ruby <3.4 and Rails <8 support. ([@palkan][])

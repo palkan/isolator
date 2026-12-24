@@ -2,16 +2,27 @@
 
 require "traffic_inspector/core"
 
-# Rediscover clients after Rails boots, but register the subscription only once.
-TrafficInspector.activate
-return if Isolator.has_adapter?(:http)
+class Isolator::Adapters::HTTP < Isolator::Adapter
+  class << self
+    def install
+      TrafficInspector.activate
+      TrafficInspector.before_request(self, shared: true)
+    end
 
-adapter = Isolator.isolate :http,
-  exception_class: Isolator::HTTPError,
-  details_message: ->(request) { "#{request.method} #{request.host}:#{request.port}#{request.request_uri}" }
+    alias_method :call, :check
+  end
 
-subscription = TrafficInspector.before_request do |request|
-  adapter.notify(caller, request, request) if adapter.notify?(request)
+  attr_reader :request
+
+  def initialize(request)
+    @request = request
+  end
+
+  def exception_class = Isolator::HTTPError
+
+  def details
+    "#{request.method} #{request.host}:#{request.port}#{request.request_uri}"
+  end
 end
 
-adapter.define_singleton_method(:restore) { subscription.unsubscribe }
+Isolator.register_adapter(:http, Isolator::Adapters::HTTP)

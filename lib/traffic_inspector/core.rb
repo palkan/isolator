@@ -39,7 +39,7 @@ module TrafficInspector
       callbacks = subscriptions.snapshot
       return deferred ? yield(->(**) {}) : yield if callbacks.empty?
 
-      Instrumentation.new(request, callbacks, status: status, retry_count: retry_count, deferred: deferred).call(&)
+      Instrumentation.new(request, callbacks, status:, retry_count:, deferred:).call(&)
     end
 
     def activate

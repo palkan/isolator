@@ -26,10 +26,10 @@ module TrafficInspector
         @traffic_inspector_completion = nil
         status = response_code.nonzero? if completion
         result = super
-        completion&.call(status: status)
+        completion&.call(status:)
         result
       rescue Exception => error # rubocop:disable Lint/RescueException
-        completion&.call(status: status, exception_class: error.class)
+        completion&.call(status:, exception_class: error.class)
         raise
       end
 

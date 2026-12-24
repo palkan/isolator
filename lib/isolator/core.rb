@@ -2,14 +2,13 @@
 
 require "isolator/version"
 require "isolator/configuration"
-require "isolator/adapter_builder"
+require "isolator/adapter"
 require "isolator/notifier"
 require "isolator/errors"
 require "isolator/simple_hashie"
 require "isolator/ignorer"
 
 require "isolator/callbacks"
-require "isolator/isolate"
 require "isolator/transaction_manager"
 
 # Isolator detects unsafe operations performed within DB transactions.
@@ -18,7 +17,11 @@ module Isolator
     attr_accessor :default_connection_id
 
     def manager
-      @manager ||= TransactionManager.new
+      if defined?(::Ractor)
+        ::Ractor.store_if_absent(:isolator_manager) { TransactionManager.new }
+      else
+        @manager ||= TransactionManager.new
+      end
     end
 
     def config
@@ -131,7 +134,7 @@ module Isolator
       debug!("Transaction opened for connection #{connection_id} (depth: #{reg.depth}, full depth: #{reg.full_depth}, threshold: #{reg.threshold})")
 
       start! if reg.depth == 1
-      notify!(:begin, {connection_id: connection_id, depth: reg.depth}.freeze)
+      notify!(:begin, {connection_id:, depth: reg.depth}.freeze)
 
       reg
     end
@@ -152,7 +155,7 @@ module Isolator
         return
       end
 
-      notify!(:end, {connection_id: connection_id, depth: depth}.freeze)
+      notify!(:end, {connection_id:, depth:}.freeze)
       finish! if depth.zero?
 
       debug!("Transaction closed for connection #{connection_id} (depth: #{depth}, threshold: #{reg.threshold})")
@@ -172,6 +175,10 @@ module Isolator
       false
     end
 
+    def isolating?
+      enabled? && within_transaction?
+    end
+
     def enabled?
       !disabled?
     end
@@ -184,16 +191,22 @@ module Isolator
       @adapters ||= Isolator::SimpleHashie.new
     end
 
+    def register_adapter(id, adapter, install: true)
+      raise ArgumentError, "Adapter already registered: #{id}" if has_adapter?(id)
+
+      adapter.install! if install
+      adapters[id.to_s] = adapter
+    end
+
     def has_adapter?(id)
       adapters.key?(id.to_s)
     end
 
     def load_ignore_config(path)
       warn "[DEPRECATION] `load_ignore_config` is deprecated. Please use `Isolator::Ignorer.prepare` instead."
-      Isolator::Ignorer.prepare(path: path)
+      Isolator::Ignorer.prepare(path:)
     end
 
-    include Isolator::Isolate
     include Isolator::Callbacks
 
     attr_accessor :debug_enabled, :backtrace_cleaner, :backtrace_length
@@ -235,7 +248,7 @@ module Isolator
     end
   end
 
-  self.state = ThreadStateProxy.new
+  self.state = ThreadStateProxy.new.freeze
   self.default_threshold = 1
   self.default_connection_id = -> { ActiveRecord::Base.connected? ? ActiveRecord::Base.connection.object_id : 0 }
   self.debug_enabled = ENV["ISOLATOR_DEBUG"] == "true"

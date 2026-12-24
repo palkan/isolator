@@ -1,10 +1,31 @@
 # frozen_string_literal: true
 
-Isolator.isolate :mailer, target: Mail::Message,
-  method_name: :deliver,
-  exception_class: Isolator::MailerError,
-  details_message: ->(obj) {
-    "From: #{obj.from}\n" \
-    "To: #{obj.to}\n" \
-    "Subject: #{obj.subject}"
-  }
+class Isolator::Adapters::Mailer < Isolator::Adapter
+  module Extension
+    def deliver(...)
+      Isolator::Adapters::Mailer.check(self)
+      super
+    end
+  end
+
+  def self.install
+    ::Mail::Message.prepend(Extension)
+  end
+
+  def self.ignored?(_message) = super()
+  private_class_method :ignored?
+
+  attr_reader :message
+
+  def initialize(message)
+    @message = message
+  end
+
+  def exception_class = Isolator::MailerError
+
+  def details
+    "From: #{message.from}\nTo: #{message.to}\nSubject: #{message.subject}"
+  end
+end
+
+Isolator.register_adapter(:mailer, Isolator::Adapters::Mailer)

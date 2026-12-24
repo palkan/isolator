@@ -29,7 +29,7 @@ describe "HTTP stubs and replays" do
         config.allow_http_connections_when_no_cassette = true
       end
 
-      load File.expand_path("../../../../lib/isolator/adapters.rb", __dir__)
+      TrafficInspector.activate
       example.run
     end
   ensure

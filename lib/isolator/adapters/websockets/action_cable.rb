@@ -1,11 +1,27 @@
 # frozen_string_literal: true
 
-Isolator.isolate :action_cable,
-  target: ActionCable::Server::Base,
-  method_name: :broadcast,
-  exception_class: Isolator::WebsocketError,
-  details_message: ->(_obj, args) {
-    channel = args.first
+class Isolator::Adapters::ActionCable < Isolator::Adapter
+  module Extension
+    def broadcast(...)
+      Isolator::Adapters::ActionCable.check(...)
+      super
+    end
+  end
 
-    "Broadcasting to #{channel}"
-  }
+  def self.install
+    ::ActionCable::Server::Base.prepend(Extension)
+  end
+
+  attr_reader :channel, :message
+
+  def initialize(channel, message, **)
+    @channel = channel
+    @message = message
+  end
+
+  def exception_class = Isolator::WebsocketError
+
+  def details = "Broadcasting to #{channel}"
+end
+
+Isolator.register_adapter(:action_cable, Isolator::Adapters::ActionCable)

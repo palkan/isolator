@@ -206,13 +206,13 @@ module Isolator
       threshold = thresholds[connection_id]
 
       if position < threshold
-        return TransactionRegistration.new(type: :wrapper, connection_id: connection_id, depth: 0, threshold: threshold)
+        return TransactionRegistration.new(type: :wrapper, connection_id:, depth: 0, threshold:)
       end
 
       owner = transactions.local
       depth = owner.incr!(connection_id)
 
-      TransactionRegistration.new(type: :real, connection_id: connection_id, owner: owner, depth: depth, threshold: threshold)
+      TransactionRegistration.new(type: :real, connection_id:, owner:, depth:, threshold:)
     end
 
     # Builds a registration for the connection's last transaction when it wasn't tracked
@@ -224,10 +224,10 @@ module Isolator
       # Within a single context, real transactions are always on top of wrappers,
       # so the last one is real as long as the context still owns real ones.
       unless owner[connection_id] > 0
-        return TransactionRegistration.new(type: :wrapper, connection_id: connection_id, depth: 0, threshold: threshold)
+        return TransactionRegistration.new(type: :wrapper, connection_id:, depth: 0, threshold:)
       end
 
-      TransactionRegistration.new(type: :real, connection_id: connection_id, owner: owner, depth: owner[connection_id], threshold: threshold)
+      TransactionRegistration.new(type: :real, connection_id:, owner:, depth: owner[connection_id], threshold:)
     end
 
     # Uncounts the transaction. Returns the owner's remaining real transactions for the connection (nil for wrappers)

@@ -24,7 +24,7 @@ module Isolator
 
         Isolator.adapters.each do |id, adapter|
           ignored_paths = ignores.fetch(id, [])
-          AdapterIgnore.new(adapter: adapter, ignored_paths: ignored_paths, regex_string: regex_string).prepare
+          AdapterIgnore.new(adapter:, ignored_paths:, regex_string:).prepare
         end
       end
     end

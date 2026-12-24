@@ -10,7 +10,7 @@ module TrafficInspector
 
         attempt = Request.new(
           method: req.method, scheme: use_ssl? ? :https : :http,
-          host: address, port: port, path: req.path, client: :net_http
+          host: address, port:, path: req.path, client: :net_http
         )
 
         previous = @traffic_inspector_retries

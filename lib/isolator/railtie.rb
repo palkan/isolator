@@ -43,10 +43,6 @@ module Isolator
     end
 
     config.after_initialize do
-      # Force load adapters after application initialization
-      # (when all deps are likely to be loaded).
-      load File.join(__dir__, "adapters.rb")
-
       # Try to load Rails base classes to trigger their load hooks
       begin
         ::ActionMailer::Base
@@ -57,6 +53,9 @@ module Isolator
         ::ActiveJob::Base
       rescue NameError
       end
+
+      # Discover HTTP clients loaded during application initialization.
+      ::TrafficInspector.activate if Isolator.has_adapter?(:http)
 
       Isolator.config.ignorer&.prepare(path: ".isolator_todo.yml")
       Isolator.config.ignorer&.prepare(path: ".isolator_ignore.yml")

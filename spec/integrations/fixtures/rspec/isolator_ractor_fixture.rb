@@ -3,6 +3,16 @@
 require "isolator"
 
 describe Isolator::TransactionManager do
+  it "checks shared HTTP subscriptions in a worker with no transaction" do
+    worker = Ractor.new do
+      request = TrafficInspector::Request.new(method: :get, scheme: :https, host: "example.org",
+        port: 443, path: "/", client: :net_http)
+      [TrafficInspector.active?, TrafficInspector.instrument(request) { :sent }]
+    end
+
+    expect(worker.respond_to?(:value) ? worker.value : worker.take).to eq [true, :sent]
+  end
+
   it "tracks the same connection ID independently in each Ractor" do
     workers = [1, 2].map do |threshold|
       Ractor.new(threshold) do |limit|

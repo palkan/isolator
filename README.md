@@ -55,39 +55,38 @@ Isolator is supposed to be used in tests and on staging.
 
 ## Installation
 
-Add this line to your application's Gemfile:
+Isolator requires Ruby 3.4 or later. If you use Rails, use Rails 8.0 or later.
+
+Add Isolator after the gems you want it to check in your Gemfile.
 
 ```ruby
-# We suppose that Isolator is used in development and test
-# environments.
 group :development, :test do
   gem "isolator"
 end
-
-# Or you can add it to Gemfile with `require: false`
-# and require it manually in your code.
-#
-# This approach is useful when you want to use it in staging env too.
-gem "isolator", require: false
 ```
-
 
 ## Usage
 
-Isolator is a plug-n-play tool, so, it begins to work right after required.
+`require "isolator"` detects loaded libraries and installs the corresponding [adapters](#adapters).
+In Rails, Isolator also checks for HTTP clients loaded during application initialization.
 
-However, there are some potential caveats:
+Isolator raises exceptions by default when `RAILS_ENV` or `RACK_ENV` is `test`.
+It accounts for the outer transactions that [test frameworks](#transactional-tests-support) use to clean up data.
+In other environments, [configure](#configuration) a logger or enable exceptions to see violations.
 
-1) Isolator tries to detect the environment automatically and includes only necessary adapters. Thus the order of loading gems matters: make sure that `isolator` is required in the end (NOTE: in Rails, all adapters loaded after application initialization).
+### Selective loading
 
-2) Isolator does not distinguish framework-level adapters. For example, `:active_job` spy doesn't take into account which AJ adapter you use; if you are using a safe one (e.g. `Que`) just disable the `:active_job` adapter to avoid false negatives. You can do this by adding an initializer:
+To choose which integrations to load, use `gem "isolator", require: false` in your Gemfile.
+Load the libraries you want to check first. For example, to check only HTTP requests inside Active Record transactions, use the following setup.
 
-    ```rb
-    require "active_job/base"
-    Isolator.adapters.active_job.disable!
-    ```
+```ruby
+require "active_record"
+require "isolator/core"
+require "isolator/orm_adapters/active_record"
+require "isolator/adapters/http"
+```
 
-4) Isolator tries to detect the `test` environment and slightly change its behavior: first, it respect _transactional tests_; secondly, error raising is turned on by default (see [below](#configuration)).
+`isolator/core` skips automatic adapter discovery, the Railtie, Database Cleaner integration, and the built-in transaction plugins.
 
 ### Configuration
 
@@ -110,10 +109,10 @@ Isolator.configure do |config|
   # uses a row number based list from the .isolator_todo.yml file
   config.ignorer = Isolator::Ignorer
 
-  # Turn on/off raising exceptions for simultaneous transactions to different databases
+  # Report overlapping transactions on separate connections
   config.disallow_per_thread_concurrent_transactions = false
 
-  # Limit the amount of allowed nested transactions
+  # Allow up to five nested transactions below the outer transaction
   config.max_subtransactions_depth = 5
 end
 ```
@@ -124,7 +123,7 @@ Isolator relies on [uniform_notifier][] to send custom notifications.
 
 ### Callbacks
 
-Isolator different callbacks so you can inject your own logic or build custom extensions.
+Use these callbacks to track transactions or build custom extensions.
 
 ```ruby
 # This callback is called when Isolator enters the "danger zone"—a within-transaction context
@@ -162,28 +161,31 @@ end
 
 ### Adapters
 
-Isolator has a bunch of built-in adapters:
-- `:http` – uses [Traffic Inspector](#traffic-inspector)
-- `:active_job`
-- `:sidekiq`
-- `:resque`
-- `:resque_scheduler`
-- `:sucker_punch`
-- `:mailer`
-- `:action_cable`
+Each adapter checks an operation before the underlying library runs it.
 
-You can dynamically enable/disable adapters, e.g.:
+| Adapter | Operation |
+| --- | --- |
+| [`:http`](#traffic-inspector) | HTTP requests, including WebMock stubs and VCR replays |
+| `:active_job` | `ActiveJob::Base#enqueue` |
+| `:sidekiq` | `Sidekiq::Client#raw_push`, including bulk pushes |
+| `:resque` | `Resque.enqueue` |
+| `:resque_scheduler` | `Resque.enqueue_at` |
+| `:sucker_punch` | `SuckerPunch::Queue.find_or_create` |
+| `:mailer` | `Mail::Message#deliver` |
+| `:action_cable` | `ActionCable::Server::Base#broadcast` |
+
+Use the adapter ID to check availability or temporarily disable a check.
 
 ```ruby
-# Disable HTTP adapter == do not spy on HTTP requests
+Isolator.has_adapter?(:http) # => true
 Isolator.adapters.http.disable!
-
-# Enable back
-
 Isolator.adapters.http.enable!
 ```
 
-For `active_job`, be sure to first `require "active_job/base"`.
+The Active Job adapter skips jobs whose class sets `enqueue_after_transaction_commit = true`.
+It checks the job before it reaches the queue backend. If your backend already handles transactions, you can disable this check with `Isolator.adapters.active_job.disable!` after loading `active_job/base`.
+
+See [Custom Adapters](#custom-adapters) to check other operations.
 
 #### Traffic Inspector
 
@@ -212,6 +214,8 @@ end
 `duration` is in seconds. `retry_count` excludes the first attempt and is `nil` when unavailable.
 
 To defer activation, use `require "traffic_inspector/core"` and call `TrafficInspector.activate` when ready.
+Call it again after loading additional clients. It returns the IDs of newly activated adapters.
+Use `TrafficInspector.active_adapters` to list all installed HTTP adapters.
 
 ### Fix Offenses
 
@@ -231,26 +235,14 @@ Isolator.adapters.sidekiq.ignore_if { Thread.current[:sidekiq_postpone] }
 
 You can add as many _ignores_ as you want, the offense is registered iff all of them return false.
 
-### Using with sidekiq/testing
+### Using with Sidekiq in tests
 
-If you require sidekiq/testing in your tests after isolator is required then it will blow away isolator's hooks, so you need to require isolator after requiring sidekiq/testing.
-
-If you're using Rails and want to use isolator in development and staging, then here is a way to do this.
+Load Sidekiq and configure its test mode before loading Isolator. For example, with Sidekiq 8.1, use the following setup in your test helper.
 
 ```ruby
-
-# Gemfile
-gem "isolator", require: false # so it delays loading till after sidekiq/testing
-
-# config/initializers/isolator.rb
-require "sidekiq/testing" if Rails.env.test?
-
-unless Rails.env.production? # so we get it in staging too
-  require "isolator"
-  Isolator.configure do |config|
-    config.send_notifications = true # ...
-  end
-end
+require "sidekiq"
+Sidekiq.testing!(:fake)
+require "isolator"
 ```
 
 ### Using with legacy Rails codebases
@@ -266,11 +258,10 @@ sidekiq:
 You can ignore the same files in multiple adapters using YML aliases in the following way:
 
 ```
-http_common: &http_common
+http: &shared_paths
   - app/models/user.rb:20
 
-http: *http_common
-webmock: *http_common
+active_job: *shared_paths
 ```
 
 All the exceptions raised in the listed lines will be ignored.
@@ -283,75 +274,58 @@ If you are not using Rails, you'll have to load ignores from file manually, usin
 
 ## Custom Adapters
 
-An adapter is just a combination of a _method wrapper_ and lifecycle hooks.
+In Isolator 2, subclass `Isolator::Adapter` and register the class with `Isolator.register_adapter`.
+This replaces the `Isolator.isolate` DSL.
 
-Suppose that you have a class `Danger` with a method `#explode`, which is not safe to be run within a DB transaction. Then you can _isolate_ it (i.e., register with Isolator):
+Suppose `PaymentGateway#charge` sends a payment to an external service. The adapter below checks the call before the gateway sends the payment.
 
 ```ruby
-# The first argument is a unique adapter id,
-# you can use it later to enable/disable the adapter
-#
-# The second argument is the method owner and
-# the third one is a method name.
-Isolator.isolate :danger, Danger, :explode, options
+class PaymentAdapter < Isolator::Adapter
+  module Extension
+    def charge(invoice, ...)
+      PaymentAdapter.check(invoice)
+      super
+    end
+  end
 
-# NOTE: if you want to isolate a class method, use singleton_class instead
-Isolator.isolate :danger, Danger.singleton_class, :explode, options
+  def self.install
+    PaymentGateway.prepend(Extension)
+  end
+
+  def initialize(invoice)
+    @invoice = invoice
+  end
+
+  def details
+    "Invoice ##{@invoice.id}"
+  end
+end
+
+Isolator.register_adapter(:payment, PaymentAdapter)
 ```
 
-Possible `options` are:
-- `exception_class` – an exception class to raise in case of offense
-- `exception_message` – custom exception message (could be specified without a class)
-- `details_message` – a block to generate additional exception message information:
+- `.install` attaches the wrapper. For a class method, prepend the extension to `PaymentGateway.singleton_class`.
+- `.check` creates an adapter instance only when the check is active and no ignore rule matches. Pass it the values your adapter needs. `super` forwards the original arguments and block to the gateway.
+- `#details` supplies optional context for the error. Omit sensitive data. Override `#exception_class` to use a subclass of `Isolator::UnsafeOperationError`.
+
+Registration calls `.install!`, which runs `.install` once per adapter class. Each ID must be unique.
+Use `Isolator.adapters.payment.disable!` to stop checking calls and `enable!` to resume.
+
+### Reloading application classes in Rails
+
+If Rails reloads `PaymentGateway`, keep `PaymentAdapter` in a file that Rails loads only once.
+Replace the registration line above with this initializer code.
 
 ```ruby
-Isolator.isolate :active_job,
-  target: ActiveJob::Base,
-  method_name: :enqueue,
-  exception_class: Isolator::BackgroundJobError,
-  details_message: ->(obj) {
-    "#{obj.class.name}(#{obj.arguments})"
-  }
+Isolator.register_adapter(:payment, PaymentAdapter, install: false)
 
-Isolator.isolate :promoter,
-  target: UserPromoter,
-  method_name: :call,
-  details_message: ->(obj_, args, kwargs) {
-    # UserPromoter.call(user, role, by: nil)
-    user, role = args
-    by = kwargs[:by]
-    "#{user.name} promoted to #{role} by #{by&.name || "system"})"
-  }
-```
-
-Trying to register the same adapter name twice will raise an error. You can guard for it, or remove old adapters before in order to replace them.
-
-```ruby
-unless Isolator.has_adapter?(:promoter)
-  Isolator.isolate(:promoter, *rest)
+Rails.application.config.to_prepare do
+  PaymentAdapter.install
 end
 ```
 
-```ruby
-# Handle code reloading
-class Messager
-end
-
-Isolator.remove_adapter(:messager)
-Isolator.isolate(:messager, target: Messager, **rest)
-```
-
-You can also add some callbacks to be run before and after the transaction:
-
-```ruby
-Isolator.before_isolate do
- # right after we enter the transaction
-end
-
-Isolator.after_isolate do
- # right after the transaction has been committed/rolled back
-end
-```
+Each time Rails replaces the gateway class, `.install` attaches the extension to the new class.
+The adapter stays registered across reloads.
 
 ## Troubleshooting
 

@@ -2,93 +2,45 @@
 
 require "spec_helper"
 
-describe "Base adapter" do
-  before(:all) do
-    class ::Isolator::Danger # rubocop:disable Lint/ConstantDefinitionInBlock
-      def self.call(a, b, method: :+)
-        a.send(method, b)
-      end
-    end
-
-    Isolator.isolate :test, target: ::Isolator::Danger.singleton_class,
-      method_name: :call
-  end
-
-  after(:all) do
-    Isolator.send(:remove_const, "Danger")
-    Isolator.adapters.delete(:test)
-  end
-
-  before do
-    allow(Isolator).to receive(:within_transaction?) { true }
-  end
-
-  subject { ::Isolator::Danger }
-
-  specify do
-    expect { subject.call(1, 2) }.to raise_error(Isolator::UnsafeOperationError)
-  end
-
-  describe "#ignore_if" do
-    after do
-      Isolator.adapters.test.ignores.clear
-    end
-
-    it "doesn't raise when ignored" do
-      Isolator.adapters.test.ignore_if do |a, b, method: :+|
-        method == :+ || a == 1
+describe Isolator::Adapter do
+  let(:adapter) do
+    Class.new(described_class) do
+      def initialize(value, role: :write)
+        @value = value
+        @role = role
       end
 
-      expect {
-        subject.call(1, 2)
-      }.not_to raise_error
+      def check
+        super unless @role == :read
+      end
 
-      expect {
-        subject.call(2, 2, method: :*)
-      }.to raise_error(Isolator::UnsafeOperationError)
-
-      expect {
-        subject.call(2, 2, method: :+)
-      }.not_to raise_error
+      def details = "value=#{@value}"
     end
   end
 
-  describe "#ignore_target?" do
-    before(:all) do
-      class ::Isolator::Danger # rubocop:disable Lint/ConstantDefinitionInBlock
-        attr_reader :role
+  it "skips construction outside isolation and when disabled" do
+    expect(adapter).not_to receive(:new)
+    adapter.check(1)
+    allow(Isolator).to receive(:within_transaction?).and_return(true)
+    adapter.disable!
+    adapter.check(1)
+  end
 
-        def initialize(role)
-          @role = role
-        end
+  it "allows operation-specific checks and details" do
+    allow(Isolator).to receive(:within_transaction?).and_return(true)
+    expect { adapter.check(1, role: :read) }.not_to raise_error
+    expect { adapter.check(2) }.to raise_error(Isolator::UnsafeOperationError, /value=2/)
+  end
 
-        def perform(a, b)
-          a + b
-        end
-      end
-
-      Isolator.isolate :test_instance, target: ::Isolator::Danger,
-        method_name: :perform, ignore_on: ->(obj) { obj.role == :read }
+  it "evaluates ignore predicates once with positional and keyword arguments" do
+    allow(Isolator).to receive(:within_transaction?).and_return(true)
+    calls = []
+    adapter.ignore_if do |value, role:|
+      calls << [value, role]
+      value == 1
     end
-
-    after(:all) do
-      Isolator.adapters.delete(:test_instance)
-    end
-
-    let(:role) { :write }
-
-    subject { ::Isolator::Danger.new(role) }
-
-    specify do
-      expect { subject.perform(1, 2) }.to raise_error(Isolator::UnsafeOperationError)
-    end
-
-    context "when ignored" do
-      let(:role) { :read }
-
-      specify do
-        expect { subject.perform(1, 2) }.not_to raise_error
-      end
-    end
+    expect { adapter.check(1, role: :write) }.not_to raise_error
+    expect { adapter.check(2, role: :write) }.to raise_error(Isolator::UnsafeOperationError)
+    expect(calls).to eq [[1, :write], [2, :write]]
   end
 end

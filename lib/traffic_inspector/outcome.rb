@@ -11,7 +11,7 @@ module TrafficInspector
 
       super(
         status: status.nil? ? nil : Integer(status),
-        exception_class: exception_class,
+        exception_class:,
         duration: Float(duration),
         dispatched: !!dispatched,
         retry_count: retry_count.nil? ? nil : Integer(retry_count)
