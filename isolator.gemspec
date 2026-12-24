@@ -15,7 +15,7 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = ">= 3.4"
 
-  spec.files = Dir.glob("lib/**/*") + %w[README.md LICENSE.txt CHANGELOG.md]
+  spec.files = Dir.glob("lib/**/*") + %w[README.md LICENSE.txt CHANGELOG.md UPGRADE_NOTES.md]
 
   spec.metadata = {
     "bug_tracker_uri" => "http://github.com/palkan/isolator/issues",
@@ -48,7 +48,6 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "database_cleaner"
   spec.add_development_dependency "database_cleaner-active_record"
   spec.add_development_dependency "after_commit_everywhere"
-  spec.add_development_dependency "uniform_notifier"
   spec.add_development_dependency "webrick"
   spec.add_development_dependency "net-smtp"
 

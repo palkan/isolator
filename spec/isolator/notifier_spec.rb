@@ -6,14 +6,6 @@ describe Isolator::Notifier do
   describe "#call" do
     let(:exception) { Isolator::HTTPError.new("test exception") }
 
-    let(:uniform_notifier) do
-      double(out_of_channel_notify: nil)
-    end
-
-    before do
-      allow(UniformNotifier).to receive(:active_notifiers) { [uniform_notifier] }
-    end
-
     subject { described_class.new(exception).call }
 
     it "keeps the first five locations by default" do
@@ -33,7 +25,9 @@ describe Isolator::Notifier do
       end
     end
 
-    it "filters once when both logging and raising" do
+    it "filters once when logging, reporting and raising" do
+      reported = []
+      Isolator.config.report = ->(error) { reported << error }
       logger = instance_double("Logger", warn: nil)
       Isolator.config.logger = logger
       calls = 0
@@ -44,43 +38,48 @@ describe Isolator::Notifier do
 
       expect { subject }.to raise_error(Isolator::HTTPError) do |error|
         expect(logger).to have_received(:warn).with(include(error.backtrace.first))
+        expect(reported).to eq [error]
+        expect(reported.first).to equal(error)
       end
       expect(calls).to eq 1
     end
 
-    context "when sending notifications without raising exception " do
-      before do
-        Isolator.configure do |config|
-          config.send_notifications = true
-          config.raise_exceptions = false
-        end
-      end
+    it "reports an exception with its filtered backtrace without logging or raising" do
+      reports = []
+      Isolator.config.raise_exceptions = false
+      Isolator.config.backtrace_limit = 1
+      Isolator.config.report = ->(error) { reports << [error, error.backtrace_locations] }
 
-      specify do
-        notifier = described_class.new(exception)
-        notifier.call
-        expect(notifier.backtrace).to be_nil
+      subject
 
-        expect(uniform_notifier).to have_received(
-          :out_of_channel_notify
-        ).with(
-          exception.message
-        )
-      end
+      expect(reports.size).to eq 1
+      error, locations = reports.first
+      expect(error).to equal(exception)
+      expect(locations.size).to eq 1
+      expect(locations.first.path).to eq __FILE__
     end
 
-    context "when raising exceptions and not sending notifications" do
-      before do
-        Isolator.configure do |config|
-          config.raise_exceptions = true
-          config.send_notifications = false
-        end
+    it "avoids recursive reporting and restores isolation" do
+      Isolator.config.raise_exceptions = false
+      calls = 0
+      Isolator.config.report = lambda do |error|
+        calls += 1
+        Isolator::Adapter.check if calls == 1
       end
 
-      specify(aggregate_failures: true) do
-        expect { subject }.to raise_error(Isolator::HTTPError)
-        expect(uniform_notifier).to_not have_received(:out_of_channel_notify)
-      end
+      Isolator.incr_transactions!(42)
+      Isolator::Adapter.check
+      expect(calls).to eq 1
+      expect(Isolator).to be_enabled
+    ensure
+      Isolator.decr_transactions!(42)
+    end
+
+    it "skips backtrace capture without a consumer" do
+      Isolator.config.raise_exceptions = false
+      notifier = described_class.new(exception)
+      notifier.call
+      expect(notifier.backtrace).to be_nil
     end
 
     context "when logging to a logger" do

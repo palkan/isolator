@@ -55,7 +55,8 @@ Isolator is supposed to be used in tests and on staging.
 
 ## Installation
 
-Isolator requires Ruby 3.4 or later. If you use Rails, use Rails 8.0 or later.
+Isolator requires Ruby 3.4 or later and supports Rails 8.0 or later.
+If you use Ruby < 3.4 or Rails < 8.0, use Isolator 1.x.
 
 Add Isolator after the gems you want it to check in your Gemfile.
 
@@ -98,10 +99,7 @@ Isolator.configure do |config|
   # Raise exception on offense
   config.raise_exceptions = false # true in test env
 
-  # Send notifications to uniform_notifier
-  config.send_notifications = false
-
-  # Keep the first five frames in logs and exceptions. Use nil to keep all frames.
+  # Keep the first five frames in logs, reports, and exceptions. Use nil to keep all frames.
   config.backtrace_limit = 5
 
   # Define a custom ignorer class (must implement .prepare)
@@ -116,13 +114,22 @@ Isolator.configure do |config|
 end
 ```
 
-Isolator relies on [uniform_notifier][] to send custom notifications.
+#### Reporting violations
 
-**NOTE:** `uniform_notifier` should be installed separately (i.e., added to Gemfile).
+Set `config.report` to a callable that receives the exception with its filtered backtrace.
+For example, to send violations to Rails' error reporter, add this to an initializer.
+
+```ruby
+Isolator.configure do |config|
+  config.report = ->(exception) { Rails.error.report(exception) }
+end
+```
+
+Reporting works independently of logging. If `raise_exceptions` is enabled, Isolator reports the exception before raising it.
 
 #### Filtering backtraces
 
-In Isolator 2, `backtrace_filter` receives the full backtrace as an array of `Thread::Backtrace::Location` objects.
+`config.backtrace_filter` receives the full backtrace as an array of `Thread::Backtrace::Location` objects.
 Return the frames you want to keep. Isolator applies `backtrace_limit` after filtering.
 
 For example, to show up to five frames from your Rails application's `app/` directory, keep the default limit and set this filter.
@@ -134,7 +141,7 @@ Isolator.configure do |config|
 end
 ```
 
-If you previously matched formatted backtrace strings, use `frame.to_s`. To match a file, line, or method directly, use `frame.path`, `frame.lineno`, or `frame.base_label`.
+Use `frame.path`, `frame.lineno`, or `frame.base_label` to match a file, line, or method. Use `frame.to_s` for the formatted frame.
 
 ### Callbacks
 
@@ -171,7 +178,7 @@ end
 
 ### Supported ORMs
 
-- `ActiveRecord` >= 8.0 (see older versions of Isolator for previous versions)
+- `ActiveRecord` >= 8.0
 - `ROM::SQL` (only if Active Support instrumentation extension is loaded). Make sure that you load the extension (`ROM::SQL.load_extensions(:active_support_notifications)`) _before_ requiring isolator.
 
 ### Adapters
@@ -204,7 +211,7 @@ See [Custom Adapters](#custom-adapters) to check other operations.
 
 #### Traffic Inspector
 
-Isolator bundles and automatically activates Traffic Inspector, the successor to [Sniffer][].
+Isolator bundles and automatically activates Traffic Inspector.
 
 Traffic Inspector supports Net::HTTP, HTTPClient, HTTP.rb, HTTPX, Excon, Ethon (including Typhoeus), Async::HTTP, and NetHttp2.
 It also inspects WebMock stubs and VCR replays. Clients such as Faraday work through their underlying HTTP adapter.
@@ -289,8 +296,7 @@ If you are not using Rails, you'll have to load ignores from file manually, usin
 
 ## Custom Adapters
 
-In Isolator 2, subclass `Isolator::Adapter` and register the class with `Isolator.register_adapter`.
-This replaces the `Isolator.isolate` DSL.
+To add a custom adapter, subclass `Isolator::Adapter` and register the class with `Isolator.register_adapter`.
 
 Suppose `PaymentGateway#charge` sends a payment to an external service. The adapter below checks the call before the gateway sends the payment.
 
@@ -353,9 +359,9 @@ This setting is independent of `config.backtrace_limit`.
 
 ## ActionMailer jobs
 
-Rails 7.2 added support for the `enqueue_after_transaction_commit` configuration option, which ensures that jobs are enqueued only after all transactions have been committed. One gotcha that may lead to Isolator offenses is that `ActionMailer::MailDeliveryJob` inherits directly from `ActiveJob::Base`, rather than from your application’s top-level `ApplicationJob`.
+`ActionMailer::MailDeliveryJob` inherits directly from `ActiveJob::Base`. Setting `enqueue_after_transaction_commit` on `ApplicationJob` has no effect on mail delivery jobs.
 
-To fix this, make sure `enqueue_after_transaction_commit` is set to true on `ActiveJob::Base`, or use the global `config.active_job.enqueue_after_transaction_commit setting` if your Rails version supports it.
+To defer mail delivery jobs until the transaction commits, set `ActionMailer::MailDeliveryJob.enqueue_after_transaction_commit = true`. To apply the same default to all jobs, set it on `ActiveJob::Base`.
 
 See https://github.com/palkan/isolator/issues/93 for details.
 
@@ -367,6 +373,4 @@ Bug reports and pull requests are welcome on GitHub at https://github.com/palkan
 
 The gem is available as open source under the terms of the [MIT License](http://opensource.org/licenses/MIT).
 
-[Sniffer]: https://github.com/aderyabin/sniffer
-[uniform_notifier]: https://github.com/flyerhzm/uniform_notifier
 [after_commit_everywhere]: https://github.com/Envek/after_commit_everywhere

@@ -4,6 +4,8 @@
 
 ## 2.0.0-dev
 
+- Drop `uniform_notifier` support in favour of a custom configurable reporter. ([@palkan][])
+
 - Replace adapters DSL with class-based adapters. ([@palkan][])
 
 - Replace `sniffer` with bundled `traffic_inspector` for HTTP interception. ([@palkan][])

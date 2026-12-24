@@ -9,8 +9,7 @@ module Isolator
   #
   # - `logger` - logger instance (nil by default)
   #
-  # - `send_notifications` - whether to send notifications (through uniform_notifier);
-  #   defaults to false
+  # - `report` - optional callable that receives the exception with its filtered backtrace
   #
   # - `backtrace_filter` - callable receiving the full array of Thread::Backtrace::Location objects
   # - `backtrace_limit` - maximum frames after filtering (nil keeps all frames)
@@ -18,22 +17,24 @@ module Isolator
   # - `ignorer` - define a custom ignorer (must implement .prepare)
   #
   class Configuration
-    attr_accessor :raise_exceptions, :logger, :send_notifications,
+    attr_accessor :raise_exceptions, :logger, :report,
       :backtrace_filter, :backtrace_limit, :ignorer
 
     def initialize
       @logger = nil
       @raise_exceptions = test_env?
-      @send_notifications = false
       @backtrace_limit = 5
       @ignorer = Isolator::Ignorer
     end
 
     alias_method :raise_exceptions?, :raise_exceptions
-    alias_method :send_notifications?, :send_notifications
+
+    def notify?
+      logger || report || raise_exceptions?
+    end
 
     def backtrace_capture_limit
-      return 0 unless logger || raise_exceptions?
+      return 0 unless notify?
 
       backtrace_limit unless backtrace_filter
     end
