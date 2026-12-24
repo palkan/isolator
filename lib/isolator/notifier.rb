@@ -5,37 +5,36 @@ module Isolator
   class Notifier
     attr_reader :exception, :backtrace
 
-    def initialize(exception, backtrace = caller)
+    def initialize(exception, backtrace = nil)
       @exception = exception
       @backtrace = backtrace
     end
 
     def call
-      log_exception
-      send_notifications if send_notifications?
-      raise(exception.class, exception.message, filtered_backtrace) if raise_exceptions?
+      config = Isolator.config
+      if config.logger || config.raise_exceptions?
+        limit = config.backtrace_limit
+        filter = config.backtrace_filter
+        @backtrace ||= caller_locations(1, config.backtrace_capture_limit)
+        frames = filter ? filter.call(backtrace) : backtrace
+        frames = frames.take(limit) if limit && frames.size > limit
+        log_exception(frames) if config.logger
+      end
+
+      send_notifications if config.send_notifications?
+      raise(exception.class, exception.message, frames) if config.raise_exceptions?
     end
 
     private
 
-    def raise_exceptions?
-      Isolator.config.raise_exceptions?
-    end
-
-    def send_notifications?
-      Isolator.config.send_notifications?
-    end
-
-    def log_exception
-      return unless Isolator.config.logger
-
+    def log_exception(frames)
       separator = " ↳ "
 
       begin
         msg = "[ISOLATOR EXCEPTION]\n" \
               "#{exception.message}"
 
-        filtered_backtrace.each do |offense_line|
+        frames.each do |offense_line|
           msg += "\n #{separator}#{offense_line}"
         end
 
@@ -53,10 +52,6 @@ module Isolator
       ::UniformNotifier.active_notifiers.each do |notifier|
         notifier.out_of_channel_notify exception.message
       end
-    end
-
-    def filtered_backtrace
-      Isolator.config.backtrace_filter.call(backtrace)
     end
 
     def uniform_notifier_loaded?

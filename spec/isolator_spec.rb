@@ -41,6 +41,23 @@ describe Isolator do
     end
   end
 
+  it "stops collecting debug frames after the requested number survive cleaning" do
+    seen = []
+    allow(Isolator).to receive(:debug_enabled).and_return(true)
+    allow(Isolator).to receive(:backtrace_length).and_return(1)
+    cleaner = lambda do |location|
+      seen << location
+      "visible frame" if seen.size == 2
+    end
+    allow(Isolator).to receive(:backtrace_cleaner).and_return(cleaner)
+
+    expect { Isolator.set_connection_threshold(1, 42) }.to output(/visible frame/).to_stdout
+    expect(seen.size).to eq 2
+    expect(seen.first.base_label).to eq "set_connection_threshold"
+  ensure
+    Isolator.manager.thresholds.delete(42)
+  end
+
   describe ".all_transactions" do
     it "drops a connection once its transactions are closed" do
       described_class.incr_transactions!

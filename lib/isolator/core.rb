@@ -223,7 +223,14 @@ module Isolator
       begin
         msg = "[ISOLATOR DEBUG] #{msg}"
         if backtrace_cleaner && backtrace_length.positive?
-          source = extract_source_location(caller)
+          source = []
+          Thread.each_caller_location do |location|
+            frame = backtrace_cleaner.call(location)
+            next unless frame
+
+            source << frame
+            break if source.size == backtrace_length
+          end
 
           msg = "#{msg}\n #{separator}#{source.join("\n")}" unless source.empty?
         end
@@ -234,11 +241,6 @@ module Isolator
         separator = " - "
         retry if should_retry
       end
-    end
-
-    def extract_source_location(locations)
-      backtrace_cleaner.call(locations.lazy)
-        .take(backtrace_length).to_a
     end
 
     def colorize_debug(msg)

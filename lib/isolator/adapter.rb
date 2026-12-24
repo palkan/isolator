@@ -60,7 +60,8 @@ module Isolator
     end
 
     def check
-      Isolator.notify(exception: exception_class.new(details:), backtrace: caller(2))
+      backtrace = caller_locations(2, Isolator.config.backtrace_capture_limit)
+      Isolator.notify(exception: exception_class.new(details:), backtrace:)
     end
 
     def exception_class = Isolator::UnsafeOperationError

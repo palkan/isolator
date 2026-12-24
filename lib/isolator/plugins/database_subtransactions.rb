@@ -15,6 +15,7 @@ module Isolator
     depth = event[:depth]
     next unless (depth - 1) > Isolator.config.max_subtransactions_depth
 
-    Isolator.notify(exception: MaxSubtransactionsExceededError.new, backtrace: caller)
+    backtrace = caller_locations(1, Isolator.config.backtrace_capture_limit)
+    Isolator.notify(exception: MaxSubtransactionsExceededError.new, backtrace:)
   end
 end

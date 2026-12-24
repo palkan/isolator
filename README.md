@@ -101,9 +101,8 @@ Isolator.configure do |config|
   # Send notifications to uniform_notifier
   config.send_notifications = false
 
-  # Customize backtrace filtering (provide a callable)
-  # By default, just takes the top-5 lines
-  config.backtrace_filter = ->(backtrace) { backtrace.take(5) }
+  # Keep the first five frames in logs and exceptions. Use nil to keep all frames.
+  config.backtrace_limit = 5
 
   # Define a custom ignorer class (must implement .prepare)
   # uses a row number based list from the .isolator_todo.yml file
@@ -120,6 +119,22 @@ end
 Isolator relies on [uniform_notifier][] to send custom notifications.
 
 **NOTE:** `uniform_notifier` should be installed separately (i.e., added to Gemfile).
+
+#### Filtering backtraces
+
+In Isolator 2, `backtrace_filter` receives the full backtrace as an array of `Thread::Backtrace::Location` objects.
+Return the frames you want to keep. Isolator applies `backtrace_limit` after filtering.
+
+For example, to show up to five frames from your Rails application's `app/` directory, keep the default limit and set this filter.
+
+```ruby
+Isolator.configure do |config|
+  app_dir = "#{Rails.root}/app/"
+  config.backtrace_filter = ->(frames) { frames.select { |frame| frame.path.start_with?(app_dir) } }
+end
+```
+
+If you previously matched formatted backtrace strings, use `frame.to_s`. To match a file, line, or method directly, use `frame.path`, `frame.lineno`, or `frame.base_label`.
 
 ### Callbacks
 
@@ -331,7 +346,10 @@ The adapter stays registered across reloads.
 
 ### Verbose output
 
-In most cases, turning on verbose output for Isolator helps to identify the issue. To do that, you can either specify `ISOLATOR_DEBUG=true` environment variable or set `Isolator.debug_enabled` manually.
+Set `ISOLATOR_DEBUG=true` or `Isolator.debug_enabled = true` to trace transaction activity.
+In Rails, debug output shows the first frame that passes the Rails backtrace cleaner.
+Set `ISOLATOR_BACKTRACE_LENGTH` to change the number of debug frames, or set it to `0` to hide them.
+This setting is independent of `config.backtrace_limit`.
 
 ## ActionMailer jobs
 

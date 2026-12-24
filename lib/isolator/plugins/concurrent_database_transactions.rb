@@ -18,6 +18,7 @@ module Isolator
 
     next unless isolated_connections > 1
 
-    Isolator.notify(exception: ConcurrentTransactionError.new, backtrace: caller)
+    backtrace = caller_locations(1, Isolator.config.backtrace_capture_limit)
+    Isolator.notify(exception: ConcurrentTransactionError.new, backtrace:)
   end
 end

@@ -25,13 +25,16 @@ describe "TrafficInspector adapter" do
     Isolator.disable { within_transaction { expect(instrument).to eq :response } }
   end
 
-  it "passes the original backtrace to the configured filter" do
+  it "filters the full stack before applying the backtrace limit" do
+    Isolator.config.backtrace_limit = 1
     Isolator.config.backtrace_filter = ->(frames) do
-      expect(frames.first).to include("traffic_inspector/subscription.rb")
-      frames.grep(/traffic_inspector_spec\.rb/)
+      expect(frames.first.path).to end_with("traffic_inspector/subscription.rb")
+      frames.select { |frame| frame.path == __FILE__ }
     end
     within_transaction do
       expect { instrument }.to raise_error(Isolator::HTTPError, %r{GET example.com:80/test.php\?lang=ruby}) do |error|
+        expect(error.backtrace_locations.size).to eq 1
+        expect(error.backtrace_locations.first.base_label).to eq "instrument"
         expect(error.backtrace.first).to include("traffic_inspector_spec.rb")
       end
     end

@@ -36,8 +36,8 @@ module Isolator
 
     initializer "isolator.backtrace_cleaner" do
       ActiveSupport.on_load(:active_record) do
-        Isolator.backtrace_cleaner = lambda do |locations|
-          ::Rails.backtrace_cleaner.clean(locations)
+        Isolator.backtrace_cleaner = lambda do |location|
+          ::Rails.backtrace_cleaner.clean_frame(location)
         end
       end
     end

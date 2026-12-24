@@ -16,6 +16,38 @@ describe Isolator::Notifier do
 
     subject { described_class.new(exception).call }
 
+    it "keeps the first five locations by default" do
+      expect { subject }.to raise_error(Isolator::HTTPError) do |error|
+        expect(error.backtrace_locations.size).to eq 5
+        expect(error.backtrace_locations.first.path).to eq __FILE__
+        expect(error.backtrace).to eq error.backtrace_locations.map(&:to_s)
+      end
+    end
+
+    it "supports unlimited backtraces and explicit backtraces" do
+      Isolator.config.backtrace_limit = nil
+      frames = caller_locations
+      expect(frames.size).to be > 5
+      expect { described_class.new(exception, frames).call }.to raise_error(Isolator::HTTPError) do |error|
+        expect(error.backtrace).to eq frames.map(&:to_s)
+      end
+    end
+
+    it "filters once when both logging and raising" do
+      logger = instance_double("Logger", warn: nil)
+      Isolator.config.logger = logger
+      calls = 0
+      Isolator.config.backtrace_filter = lambda do |locations|
+        calls += 1
+        locations.take(1)
+      end
+
+      expect { subject }.to raise_error(Isolator::HTTPError) do |error|
+        expect(logger).to have_received(:warn).with(include(error.backtrace.first))
+      end
+      expect(calls).to eq 1
+    end
+
     context "when sending notifications without raising exception " do
       before do
         Isolator.configure do |config|
@@ -25,7 +57,9 @@ describe Isolator::Notifier do
       end
 
       specify do
-        subject
+        notifier = described_class.new(exception)
+        notifier.call
+        expect(notifier.backtrace).to be_nil
 
         expect(uniform_notifier).to have_received(
           :out_of_channel_notify
