@@ -44,6 +44,7 @@ describe "HTTP stubs and replays" do
   let(:url) { "#{FakeWeb.url}/?lang=ruby" }
 
   it "inspects a WebMock stub loaded after TrafficInspector" do
+    expect(TrafficInspector.active_adapters).to include(:webmock, :vcr)
     stub_request(:get, url).to_return(status: 201, body: "Stubbed", headers: {"x-test" => "yes"})
 
     expect { expect(Net::HTTP.get(URI(url))).to eq "Stubbed" }.not_to change { FakeWeb.requests.size }

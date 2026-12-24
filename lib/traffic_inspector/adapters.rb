@@ -3,7 +3,23 @@
 module TrafficInspector
   module Adapters
     class << self
+      def active_adapters
+        ids = []
+        ids << :net_http if defined?(NetHttpAdapter)
+        ids << :httpclient if defined?(HTTPClientAdapter)
+        ids << :http if defined?(HTTPAdapter)
+        ids << :ethon if defined?(EthonAdapter)
+        ids << :excon if defined?(ExconAdapter)
+        ids << :httpx if defined?(HTTPXAdapter)
+        ids << :async_http if defined?(AsyncHTTPAdapter)
+        ids << :net_http2 if defined?(NetHttp2Adapter)
+        ids << :webmock if defined?(WebMockAdapter)
+        ids << :vcr if defined?(VCRAdapter)
+        ids.freeze
+      end
+
       def activate
+        previous = active_adapters
         require_relative "adapters/net_http_adapter" unless defined?(NetHttpAdapter)
         require_relative "adapters/httpclient_adapter" if defined?(::HTTPClient) && !defined?(HTTPClientAdapter)
         require_relative "adapters/http_adapter" if defined?(::HTTP::Client) && !defined?(HTTPAdapter)
@@ -15,6 +31,7 @@ module TrafficInspector
         require_relative "adapters/webmock_adapter" if defined?(::WebMock::StubRegistry) && !defined?(WebMockAdapter)
         require_relative "adapters/vcr_adapter" if defined?(::VCR) && !defined?(VCRAdapter)
         VCRAdapter.install if defined?(VCRAdapter)
+        active_adapters - previous
       end
 
       def instrument(request, **)

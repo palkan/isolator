@@ -3,8 +3,91 @@
 require "traffic_inspector/core"
 require_relative "../../../support/fake_web"
 
+class SharedRequestObserver < Data.define(:event)
+  def call(*)
+    Thread.current[:events] << event
+    yield if block_given?
+  end
+end
+
 describe "TrafficInspector Ractor support" do
   after { TrafficInspector.reset! }
+
+  it "runs shared callbacks before local callbacks in each phase" do
+    TrafficInspector.before_request(SharedRequestObserver.new(:before), shared: true)
+    TrafficInspector.around_request(SharedRequestObserver.new(:around), shared: true)
+    TrafficInspector.after_request(SharedRequestObserver.new(:after), shared: true)
+
+    worker = Ractor.new do
+      events = Thread.current[:events] = []
+      TrafficInspector.before_request { events << :local_before }
+      TrafficInspector.around_request do |request, &dispatch|
+        events << :local_around
+        dispatch.call
+      end
+      TrafficInspector.after_request { events << :local_after }
+      TrafficInspector.instrument(:request) { events << :dispatch }
+      events
+    end
+
+    events = worker.respond_to?(:value) ? worker.value : worker.take
+    expect(events).to eq [:before, :local_before, :around, :local_around, :dispatch, :after, :local_after]
+  end
+
+  it "updates existing workers and keeps activation overrides local" do
+    worker = Ractor.new do
+      Ractor.main.send(TrafficInspector.active?)
+      subscription = Ractor.receive
+      TrafficInspector.reset!
+      events = Thread.current[:events] = []
+      TrafficInspector.instrument(:request) { events << :dispatch }
+      subscription.disable!
+      disabled = !TrafficInspector.active?
+      subscription.enable!
+      Ractor.main.send([events, disabled])
+      Ractor.receive
+      [TrafficInspector.active?, subscription.enabled?]
+    end
+
+    expect(Ractor.receive).to be false
+    subscription = TrafficInspector.before_request(SharedRequestObserver.new(:shared), shared: true)
+    subscription.disable!
+    worker.send(subscription)
+    expect(Ractor.receive).to eq [[:shared, :dispatch], true]
+    expect(subscription).not_to be_enabled
+    expect(subscription.unsubscribe).to be true
+    worker.send(:continue)
+    expect(worker.respond_to?(:value) ? worker.value : worker.take).to eq [false, false]
+  end
+
+  it "allows only the main Ractor to add and remove shared callbacks" do
+    callback = SharedRequestObserver.new(:shared)
+    subscription = TrafficInspector.before_request(callback, shared: true)
+    worker = Ractor.new(subscription, callback) do |handle, observer|
+      [
+        -> { TrafficInspector.before_request(observer, shared: true) },
+        -> { handle.unsubscribe }
+      ].map do |action|
+        action.call
+      rescue ArgumentError => error
+        error.message
+      end
+    end
+
+    errors = worker.respond_to?(:value) ? worker.value : worker.take
+    expect(errors).to all(match(/main Ractor/))
+    expect(subscription).to be_enabled
+    TrafficInspector.reset!
+    expect(subscription).not_to be_enabled
+    expect(TrafficInspector).not_to be_active
+  end
+
+  it "rejects an unshareable callback without freezing it" do
+    callback = ->(request) {}
+    expect { TrafficInspector.before_request(callback, shared: true) }.to raise_error(ArgumentError, /shareable/)
+    expect(callback).not_to be_frozen
+    expect(TrafficInspector).not_to be_active
+  end
 
   it "keeps callbacks and activation local while sharing immutable request and outcome values" do
     request = TrafficInspector::Request.new(method: :get, scheme: :https,

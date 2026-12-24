@@ -46,8 +46,13 @@ module TrafficInspector
       Adapters.activate
     end
 
+    def active_adapters
+      Adapters.active_adapters
+    end
+
     def reset!
       subscriptions.clear
+      Subscriptions::Shared.clear if Subscriptions::Shared.writable?
     end
 
     private
