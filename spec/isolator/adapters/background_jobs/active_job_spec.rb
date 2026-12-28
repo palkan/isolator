@@ -49,3 +49,65 @@ describe "ActiveJob adapter" do
     end
   end
 end
+
+describe "ActiveJob.perform_all_later" do
+  let(:queue) { ActiveJob::QueueAdapters::TestAdapter.new }
+  let(:immediate) { BulkJob.new("now") }
+  let(:deferred) { DeferredJob.new("later") }
+  let(:reports) { [] }
+
+  before do
+    stub_const("BulkJob", Class.new(ActiveJobWorker))
+    BulkJob.queue_adapter = queue
+    stub_const("DeferredJob", Class.new(BulkJob))
+    DeferredJob.enqueue_after_transaction_commit = true
+    Isolator.config.report = reports.method(:push)
+  end
+
+  it "enqueues outside a transaction" do
+    ActiveJob.perform_all_later(immediate, deferred)
+    expect(queue.enqueued_jobs.size).to eq(2)
+  end
+
+  it "blocks the entire batch before dispatch" do
+    expect do
+      User.transaction do
+        User.first
+        ActiveJob.perform_all_later([immediate, BulkJob.new("second")])
+      end
+    end.to raise_error(Isolator::BackgroundJobError, /BulkJob \(now\).*BulkJob \(second\)/m)
+    expect(queue.enqueued_jobs).to be_empty
+  end
+
+  if defined?(ActiveJob::EnqueueAfterTransactionCommit::ActiveJobMethods)
+    it "allows deferred jobs on commit" do
+      User.transaction do
+        User.first
+        ActiveJob.perform_all_later(deferred)
+        expect(queue.enqueued_jobs).to be_empty
+      end
+      expect(queue.enqueued_jobs.pluck(:job)).to eq([DeferredJob])
+    end
+
+    it "reports only the immediate jobs in a mixed batch and drops deferred jobs on rollback" do
+      Isolator.config.raise_exceptions = false
+      User.transaction do
+        User.first
+        ActiveJob.perform_all_later(deferred, immediate)
+        raise ActiveRecord::Rollback
+      end
+      expect(queue.enqueued_jobs.pluck(:job)).to eq([BulkJob])
+      expect(reports.map(&:message)).to contain_exactly(include("BulkJob (now)"))
+      expect(reports.first.message).not_to include("DeferredJob")
+    end
+  else
+    it "checks jobs even with deferral enabled when Rails dispatches them immediately" do
+      expect do
+        User.transaction do
+          User.first
+          ActiveJob.perform_all_later(deferred)
+        end
+      end.to raise_error(Isolator::BackgroundJobError, /DeferredJob/)
+    end
+  end
+end

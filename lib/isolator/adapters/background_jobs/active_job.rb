@@ -8,8 +8,24 @@ class Isolator::Adapters::ActiveJob < Isolator::Adapter
     end
   end
 
+  module BulkExtension
+    def perform_all_later(*jobs)
+      return super unless Isolator.isolating?
+
+      immediate = jobs.flatten
+      # Rails 8.0 always enqueues bulk jobs immediately.
+      if defined?(::ActiveJob::EnqueueAfterTransactionCommit::ActiveJobMethods) &&
+          is_a?(::ActiveJob::EnqueueAfterTransactionCommit::ActiveJobMethods)
+        immediate.reject! { |job| job.class.enqueue_after_transaction_commit }
+      end
+      Isolator::Adapters::ActiveJob.check(immediate) unless immediate.empty?
+      super
+    end
+  end
+
   def self.install
     ::ActiveJob::Base.prepend(Extension)
+    ::ActiveJob.singleton_class.prepend(BulkExtension)
   end
 
   # Ignore predicates receive the original enqueue arguments.
@@ -25,8 +41,10 @@ class Isolator::Adapters::ActiveJob < Isolator::Adapter
   def exception_class = Isolator::BackgroundJobError
 
   def details
-    name = job.class.name
-    job.arguments.any? ? "#{name} (#{job.arguments.join(", ")})" : name
+    Array(job).map do |item|
+      name = item.class.name
+      item.arguments.any? ? "#{name} (#{item.arguments.join(", ")})" : name
+    end.join("\n")
   end
 end
 
