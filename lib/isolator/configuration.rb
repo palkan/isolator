@@ -17,10 +17,12 @@ module Isolator
   # - `ignorer` - define a custom ignorer (must implement .prepare)
   #
   class Configuration
+    attr_reader :inline_ignores
     attr_accessor :raise_exceptions, :logger, :report,
       :backtrace_filter, :backtrace_limit, :ignorer
 
     def initialize
+      @inline_ignores = false
       @logger = nil
       @raise_exceptions = test_env?
       @backtrace_limit = 5
@@ -28,6 +30,13 @@ module Isolator
     end
 
     alias_method :raise_exceptions?, :raise_exceptions
+
+    def inline_ignores=(value)
+      return if value == @inline_ignores
+
+      require "isolator/inline_ignores"
+      @inline_ignores = InlineIgnores.configure(value)
+    end
 
     def notify?
       logger || report || raise_exceptions?

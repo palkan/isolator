@@ -196,6 +196,8 @@ module Isolator
 
       adapter.install! if install
       adapters[id.to_s] = adapter
+      InlineIgnores.adapter_registered(id.to_s) if defined?(InlineIgnores)
+      adapter
     end
 
     def has_adapter?(id)

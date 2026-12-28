@@ -15,9 +15,13 @@ module Isolator
       unless config.is_a?(Hash)
         raise ParseError, "Unable to parse ignore config file #{path}. Expected Hash, got #{config.class}."
       end
-      warn_unknown_adapters(config, path)
 
-      # Compile the whole file before installing any predicates.
+      register(config, path:)
+    end
+
+    # Return the installed predicates so a source can replace just its own rules.
+    def self.register(config, path:)
+      warn_unknown_adapters(config, path)
       rules = Isolator.adapters.filter_map do |id, adapter|
         next unless config.key?(id)
 
@@ -29,7 +33,11 @@ module Isolator
         raise ParseError, "#{path}: invalid #{id} rule: #{e.message}"
       end
 
-      rules.each { |adapter, ignorer| adapter.ignore_if { |operation| ignorer.match?(operation) } }
+      rules.to_h do |adapter, ignorer|
+        predicate = ignorer.method(:match?).to_proc
+        adapter.ignore_if(&predicate)
+        [adapter, predicate]
+      end
     end
 
     def self.warn_unknown_adapters(config, path)
@@ -57,8 +65,7 @@ module Isolator
     end
 
     def match?(operation)
-      locations = nil
-      @rules.any? { |rule| rule.match?(operation) { locations ||= caller_locations } }
+      @rules.any? { |rule| rule.match?(operation) }
     end
 
     private

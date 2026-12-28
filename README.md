@@ -105,6 +105,9 @@ Isolator.configure do |config|
   # The ignorer loads YAML rules. A custom ignorer must implement .prepare(path:).
   config.ignorer = Isolator::Ignorer
 
+  # Enable inline ignore comments with true or a list of directories.
+  config.inline_ignores = false
+
   # Report overlapping transactions on separate connections
   config.disallow_per_thread_concurrent_transactions = false
 
@@ -303,6 +306,37 @@ Isolator prints a warning to standard error for unknown adapter keys and loads t
 It skips unavailable built-in adapters without a warning. Invalid fields for a registered adapter raise `Isolator::Ignorer::ParseError`.
 
 Outside Rails, register your adapters first, then load each file with `Isolator::Ignorer.prepare(path: ".isolator_ignore.yml")`.
+
+#### Inline ignores
+
+Use a Ruby comment to ignore one [adapter](#adapters) at a specific call site.
+Add `gem "require-hooks", require: false` to your Gemfile and enable inline ignores before loading the files you want to check.
+If [require-hooks](https://github.com/ruby-next/require-hooks) is unavailable, Isolator warns and leaves inline ignores off.
+
+```ruby
+Isolator.configure do |config|
+  config.inline_ignores = true
+end
+```
+
+`true` watches Ruby files under `app/` and `lib/`. To replace that list, set `config.inline_ignores = %w[app lib extras]`.
+
+```ruby
+Metrics.increment("published") # isolator:disable http -- Counts attempts even on rollback
+
+# isolator:disable-next-line active_job
+AuditJob.perform_later(
+  user.id,
+  "publish_attempt"
+)
+```
+
+Put `isolator:disable` at the end of the call line or `isolator:disable-next-line` directly above it.
+For a multiline call, target the line where the call starts. Append an optional reason after `--`.
+
+Each comment creates a [file and line rule](#yaml-rules) for the named adapter.
+It applies to every matching operation with that line in its call stack, including calls made inside a helper.
+Isolator reads comments when Ruby loads the file. Reloading the file replaces its inline rules and leaves YAML rules intact.
 
 #### Ruby predicates
 

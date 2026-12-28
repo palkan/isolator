@@ -32,6 +32,7 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency "rake", "~> 13.0"
   spec.add_development_dependency "rspec", "~> 3.13"
   spec.add_development_dependency "rspec-rails", "~> 8.1"
+  spec.add_development_dependency "require-hooks", "~> 0.5"
   spec.add_development_dependency "minitest", "~> 6.1"
 
   spec.add_development_dependency "sidekiq", "~> 8.1.1"

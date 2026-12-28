@@ -63,6 +63,10 @@ module Isolator
 
     def details = nil
 
+    def ignore_locations
+      @ignore_locations ||= caller_locations(1)
+    end
+
     private
 
     def ignored?

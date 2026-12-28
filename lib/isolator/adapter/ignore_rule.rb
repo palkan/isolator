@@ -21,7 +21,7 @@ module Isolator
       def match?(operation)
         return true unless @file
 
-        yield.any? do |frame|
+        operation.ignore_locations.any? do |frame|
           next if @line && @line != frame.lineno
           next if @caller && @caller != frame.base_label
 
