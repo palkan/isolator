@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "isolator/adapter/ignore_rule"
+
 module Isolator
   module Adapters
   end

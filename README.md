@@ -102,8 +102,7 @@ Isolator.configure do |config|
   # Keep the first five frames in logs, reports, and exceptions. Use nil to keep all frames.
   config.backtrace_limit = 5
 
-  # Define a custom ignorer class (must implement .prepare)
-  # uses a row number based list from the .isolator_todo.yml file
+  # The ignorer loads YAML rules. A custom ignorer must implement .prepare(path:).
   config.ignorer = Isolator::Ignorer
 
   # Report overlapping transactions on separate connections
@@ -188,7 +187,7 @@ Each adapter checks an operation before the underlying library runs it.
 | Adapter | Operation |
 | --- | --- |
 | [`:http`](#traffic-inspector) | HTTP requests, including WebMock stubs and VCR replays |
-| `:active_job` | `ActiveJob::Base#enqueue` |
+| `:active_job` | `ActiveJob::Base#enqueue` and `ActiveJob.perform_all_later` |
 | `:sidekiq` | `Sidekiq::Client#raw_push`, including bulk pushes |
 | `:resque` | `Resque.enqueue` |
 | `:resque_scheduler` | `Resque.enqueue_at` |
@@ -204,8 +203,11 @@ Isolator.adapters.http.disable!
 Isolator.adapters.http.enable!
 ```
 
-The Active Job adapter skips jobs whose class sets `enqueue_after_transaction_commit = true`.
-It checks the job before it reaches the queue backend. If your backend already handles transactions, you can disable this check with `Isolator.adapters.active_job.disable!` after loading `active_job/base`.
+For a single job, Isolator skips the check when the job class sets `enqueue_after_transaction_commit = true`.
+For a bulk enqueue, Isolator checks the jobs that Rails dispatches immediately. Rails 8.0 dispatches the entire batch immediately.
+Rails 8.1 and later can defer individual jobs until commit.
+
+Isolator checks jobs before they reach the queue backend. If your backend already handles transactions, you can disable this check with `Isolator.adapters.active_job.disable!` after loading `active_job/base`.
 
 See [Custom Adapters](#custom-adapters) to check other operations.
 
@@ -243,19 +245,74 @@ Use `TrafficInspector.active_adapters` to list all installed HTTP adapters.
 
 For the actions that should be executed only after successful transaction commit (which is mostly always so), you can try to use the `after_commit` callback from [after_commit_everywhere] gem (or use native AR callback in models if it's applicable).
 
-### Ignore Offenses
+### Ignore offenses
 
-Since Isolator adapter is just a wrapper over original code, it may lead to false positives when there is another library patching the same behaviour. In that case you might want to ignore some offenses.
+An ignore rule suppresses a violation for one [adapter](#adapters). The operation still runs.
+Isolator stops at the first matching rule. Other adapters, including the queue backend, still run their own checks.
 
-Consider an example: we use Sidekiq along with [`sidekiq-postpone`](https://github.com/marshall-lee/sidekiq-postpone)–gem that patches `Sidekiq::Client#raw_push` and allows you to postpone jobs enqueueing (e.g. to enqueue everything when a transaction is commited–we don't want to raise exceptions in such situation).
+#### YAML rules
 
-To ignore offenses when `sidekiq-postpone` is active, you can add an ignore `proc`:
+Rails loads two files from the project root after initialization. Use `.isolator_todo.yml` for violations you plan to fix
+and `.isolator_ignore.yml` for intentional exceptions. Both files use the same format.
 
-```ruby
-Isolator.adapters.sidekiq.ignore_if { Thread.current[:sidekiq_postpone] }
+```yaml
+sidekiq:
+  - app/models/user.rb:20
+  - app/models/sales/**/*.rb
+
+active_job:
+  - job: ActiveStorage::AnalyzeJob
+    file: app/services/image_import.rb
+
+http:
+  - method: POST
+    host: api.example.org
+    path: /events
+  - file: app/services/publisher.rb
+    caller: publish
+    host: metrics.example.org
 ```
 
-You can add as many _ignores_ as you want, the offense is registered iff all of them return false.
+All fields in one entry must match. Each entry is an alternative.
+For example, the second HTTP rule ignores requests to `metrics.example.org` from `publish` in `app/services/publisher.rb`.
+A request to `billing.example.org` from the same method still triggers a check.
+
+- **All adapters** accept a file path or glob, optionally followed by `:line`. Relative paths start at the working directory.
+  In a mapping, use `file` with an optional `line` or `caller`. These fields must match the same stack frame.
+  `caller` matches the method's definition name, including inside a block or when called through an alias.
+- **Active Job** matches `job` against the exact class name. For a batch, every job being checked must match the rule.
+- **HTTP** matches `method` and `host` case-insensitively. The host must match in full. The `path` must match exactly and excludes the query string.
+
+Use YAML aliases to share a list of rules across adapters.
+
+```yaml
+http: &shared_paths
+  - app/models/user.rb:20
+
+active_job: *shared_paths
+```
+
+Isolator prints a warning to standard error for unknown adapter keys and loads the valid rules.
+It skips unavailable built-in adapters without a warning. Invalid fields for a registered adapter raise `Isolator::Ignorer::ParseError`.
+
+Outside Rails, register your adapters first, then load each file with `Isolator::Ignorer.prepare(path: ".isolator_ignore.yml")`.
+
+#### Ruby predicates
+
+Use `ignore_if` for conditions that depend on runtime data. The block receives an adapter instance describing the operation.
+Return a truthy value to ignore it.
+
+```ruby
+Isolator.adapters.active_job.ignore_if do |operation|
+  operation.options[:queue] == :low
+end
+
+Isolator.adapters.http.ignore_if do |operation|
+  operation.request.client == :webmock && operation.request.host == "api.example.org"
+end
+
+Isolator.adapters.sidekiq.ignore_if { Thread.current[:sidekiq_postpone] }
+```
 
 ### Using with Sidekiq in tests
 
@@ -266,33 +323,6 @@ require "sidekiq"
 Sidekiq.testing!(:fake)
 require "isolator"
 ```
-
-### Using with legacy Rails codebases
-
-If you already have a huge Rails project it can be tricky to turn Isolator on because you'll immediately get a lot of failed specs. If you want to fix detected issues one by one, you can list all of them in the special files `.isolator_todo.yml` and `.isolator_ignore.yml` in the following way:
-
-```
-sidekiq:
-  - app/models/user.rb:20
-  - app/models/sales/**/*.rb
-```
-
-You can ignore the same files in multiple adapters using YML aliases in the following way:
-
-```
-http: &shared_paths
-  - app/models/user.rb:20
-
-active_job: *shared_paths
-```
-
-All the exceptions raised in the listed lines will be ignored.
-
-The `.isolator_todo.yml` file is intended to point to the code that should be fixed later, and `.isolator_ignore.yml` points to the code that for some reasons is not expected to be fixed. (See https://github.com/palkan/isolator/issues/40)
-
-### Using with legacy Ruby codebases
-
-If you are not using Rails, you'll have to load ignores from file manually, using `Isolator::Ignorer.prepare(path:)`, for instance `Isolator::Ignorer.prepare(path: "./config/.isolator_todo.yml")`
 
 ## Custom Adapters
 
@@ -326,7 +356,7 @@ Isolator.register_adapter(:payment, PaymentAdapter)
 ```
 
 - `.install` attaches the wrapper. For a class method, prepend the extension to `PaymentGateway.singleton_class`.
-- `.check` creates an adapter instance only when the check is active and no ignore rule matches. Pass it the values your adapter needs. `super` forwards the original arguments and block to the gateway.
+- `.check` creates an adapter instance when the check is active, then evaluates the ignore rules against it. Pass it the values your adapter needs. `super` forwards the original arguments and block to the gateway.
 - `#details` supplies optional context for the error. Omit sensitive data. Override `#exception_class` to use a subclass of `Isolator::UnsafeOperationError`.
 
 Registration calls `.install!`, which runs `.install` once per adapter class. Each ID must be unique.

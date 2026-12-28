@@ -1,6 +1,19 @@
 # frozen_string_literal: true
 
 class Isolator::Adapters::ActiveJob < Isolator::Adapter
+  class IgnoreRule < Isolator::Adapter::IgnoreRule
+    def initialize(job: nil, **location)
+      super(**location)
+      @job = job
+    end
+
+    def match?(operation)
+      return false if @job && !Array(operation.job).all? { |job| @job == job.class.name }
+
+      super
+    end
+  end
+
   module Extension
     def enqueue(...)
       Isolator::Adapters::ActiveJob.check(self, ...) unless self.class.enqueue_after_transaction_commit == true

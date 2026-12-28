@@ -1,70 +1,78 @@
 # frozen_string_literal: true
 
 module Isolator
-  # Handle ignoring isolator errors using a yml file
   class Ignorer
-    class ParseError < StandardError
-      def initialize(file_path, klass)
-        @file_path = file_path
-        @klass = klass
+    class ParseError < StandardError; end
+
+    # Optional integrations may be absent in the current environment.
+    BUILT_IN_ADAPTERS = %w[http active_job sidekiq resque resque_scheduler sucker_punch mailer action_cable].freeze
+
+    def self.prepare(path:)
+      return unless File.exist?(path)
+
+      require "yaml"
+      config = YAML.load_file(path, aliases: true)
+      unless config.is_a?(Hash)
+        raise ParseError, "Unable to parse ignore config file #{path}. Expected Hash, got #{config.class}."
+      end
+      warn_unknown_adapters(config, path)
+
+      # Compile the whole file before installing any predicates.
+      rules = Isolator.adapters.filter_map do |id, adapter|
+        next unless config.key?(id)
+
+        entries = config[id]
+        raise ParseError, "#{path}: expected a list of rules for #{id}" unless entries.is_a?(Array)
+
+        [adapter, new(adapter, entries)] unless entries.empty?
+      rescue ArgumentError => e
+        raise ParseError, "#{path}: invalid #{id} rule: #{e.message}"
       end
 
-      def message
-        "Unable to parse ignore config file #{@file_path}. Expected Hash, got #{@klass}."
+      rules.each { |adapter, ignorer| adapter.ignore_if { |operation| ignorer.match?(operation) } }
+    end
+
+    def self.warn_unknown_adapters(config, path)
+      unknown = config.keys - Isolator.adapters.keys - BUILT_IN_ADAPTERS
+      return if unknown.empty?
+
+      # YAML aliases share the same list. Its first key can just name the anchor.
+      config.keys.group_by { |id| config[id].object_id }.each_value do |ids|
+        unknown.delete(ids.first) if ids.size > 1 && config[ids.first].is_a?(Array)
+      end
+      return if unknown.empty?
+
+      warn "[Isolator] #{path}: unknown adapter keys: #{unknown.join(", ")}. Check spelling and adapter registration."
+    end
+    private_class_method :warn_unknown_adapters
+
+    def initialize(adapter, entries)
+      @rules = entries.map do |entry|
+        fields = entry.is_a?(String) ? {"file" => entry} : entry
+        raise ArgumentError, "expected a file or a non-empty mapping" unless fields.is_a?(Hash) && !fields.empty?
+
+        fields.each { |key, value| validate_field!(key, value) }
+        adapter::IgnoreRule.new(**fields.transform_keys(&:to_sym))
       end
     end
 
-    class << self
-      def prepare(path:, regex_string: "^.*(#ignores#):.*$")
-        return unless File.exist?(path)
-
-        ignores = YAML.load_file(path, aliases: true)
-
-        raise ParseError.new(path, ignores.class) unless ignores.respond_to?(:fetch)
-
-        Isolator.adapters.each do |id, adapter|
-          ignored_paths = ignores.fetch(id, [])
-          AdapterIgnore.new(adapter:, ignored_paths:, regex_string:).prepare
-        end
-      end
+    def match?(operation)
+      locations = nil
+      @rules.any? { |rule| rule.match?(operation) { locations ||= caller_locations } }
     end
 
     private
 
-    class AdapterIgnore
-      def initialize(adapter:, ignored_paths:, regex_string:)
-        self.adapter = adapter
-        self.ignored_paths = ignored_paths
-        self.regex_string = regex_string
+    def validate_field!(key, value)
+      raise ArgumentError, "invalid field #{key.inspect}" unless key.is_a?(String)
+
+      if key == "line"
+        return if value.is_a?(Integer) && value.positive?
+      elsif value.is_a?(String) && !value.strip.empty?
+        return
       end
 
-      def prepare
-        return if ignores.blank?
-
-        adapter.ignore_if { caller.any? { |row| regex =~ row } }
-      end
-
-      private
-
-      attr_accessor :adapter, :ignored_paths, :regex_string
-
-      def ignores
-        return @ignores if defined? @ignores
-
-        @ignores = ignored_paths.each_with_object([]) do |path, result|
-          ignored_files = Dir[path]
-
-          if ignored_files.blank?
-            result << path.to_s
-          else
-            result.concat(ignored_files)
-          end
-        end
-      end
-
-      def regex
-        Regexp.new(regex_string.gsub("#ignores#", ignores.join("|")))
-      end
+      raise ArgumentError, "invalid #{key}: #{value.inspect}"
     end
   end
 end

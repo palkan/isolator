@@ -3,6 +3,24 @@
 require "traffic_inspector/core"
 
 class Isolator::Adapters::HTTP < Isolator::Adapter
+  class IgnoreRule < Isolator::Adapter::IgnoreRule
+    def initialize(method: nil, host: nil, path: nil, **location)
+      super(**location)
+      @method = method&.upcase
+      @host = host
+      @path = path
+    end
+
+    def match?(operation)
+      request = operation.request
+      return false if @method && @method != request.method
+      return false if @host && !@host.casecmp?(request.host)
+      return false if @path && @path != request.path
+
+      super
+    end
+  end
+
   class << self
     def install
       TrafficInspector.activate

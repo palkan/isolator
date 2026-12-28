@@ -11,7 +11,35 @@ Remove Sniffer configuration used only by Isolator, including settings that forc
 - Load your HTTP clients before Isolator. For clients loaded later, call `TrafficInspector.activate`. Check coverage with `TrafficInspector.active_adapters`.
 - The `:http` adapter now covers WebMock stubs and VCR replays. Remove references to `Isolator.adapters.webmock`. Disabling `:http` also disables checks for real requests.
 - Review `webmock:` entries in `.isolator_todo.yml` and `.isolator_ignore.yml`. Move a rule to `http:` only if it should also apply to real requests at that call site.
-- Update HTTP `ignore_if` blocks to accept a `TrafficInspector::Request`. Use `request.client == :webmock` to target WebMock stubs.
+
+## Ignore rules
+
+Keep `.isolator_todo.yml` and `.isolator_ignore.yml`. File paths, line numbers, globs, and YAML aliases still work.
+Review entries that relied on partial paths or regular expressions. Isolator now matches the full path using Ruby glob syntax.
+Relative paths start at the working directory when the file loads.
+
+| If you used | Use instead |
+| --- | --- |
+| `user.rb` to match a file in any directory | `"**/user.rb"` or a specific path such as `app/models/user.rb` |
+| `app/services/.*_client.rb` as a regexp | `app/services/*_client.rb` |
+| `Isolator::Ignorer.prepare(path:, regex_string:)` | `Isolator::Ignorer.prepare(path:)` with [structured YAML rules](README.md#yaml-rules) or a custom ignorer |
+
+Check startup warnings for misspelled or removed adapter keys. Register custom adapters before loading the files.
+An invalid field for a registered adapter raises `Isolator::Ignorer::ParseError` before any rules from that file take effect.
+
+### Ruby predicates
+
+Update `ignore_if` blocks that take arguments. Each block now receives one adapter instance.
+Blocks that ignore their arguments still work.
+
+```ruby
+Isolator.adapters.http.ignore_if { |operation| operation.request.client == :webmock }
+Isolator.adapters.active_job.ignore_if { |operation| operation.options[:queue] == :low }
+```
+
+For Active Job, `operation.job` holds a single job or an array of jobs for `ActiveJob.perform_all_later`.
+Bulk enqueues now trigger the Active Job check. Rails 8.0 dispatches the full batch immediately, even for jobs
+with `enqueue_after_transaction_commit = true`. On Rails versions that defer bulk jobs, only immediate jobs are checked inside the transaction.
 
 ## Custom adapters
 
