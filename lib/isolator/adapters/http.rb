@@ -1,27 +1,10 @@
 # frozen_string_literal: true
 
 require "traffic_inspector/core"
+require "isolator/adapters/http/ignore_rule"
 
 class Isolator::Adapters::HTTP < Isolator::Adapter
-  class IgnoreRule < Isolator::Adapter::IgnoreRule
-    def initialize(method: nil, host: nil, path: nil, client: nil, **location)
-      super(**location)
-      @method = method&.upcase
-      @host = host
-      @path = path
-      @client = client&.to_sym
-    end
-
-    def match?(operation)
-      request = operation.request
-      return false if @client && @client != request.client
-      return false if @method && @method != request.method
-      return false if @host && !@host.casecmp?(request.host)
-      return false if @path && @path != request.path
-
-      super
-    end
-  end
+  IgnoreRule = Isolator::Adapters::HTTPIgnoreRule
 
   class << self
     def install

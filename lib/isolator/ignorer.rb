@@ -5,7 +5,7 @@ module Isolator
     class ParseError < StandardError; end
 
     # Optional integrations may be absent in the current environment.
-    BUILT_IN_ADAPTERS = %w[http active_job sidekiq resque resque_scheduler sucker_punch mailer action_cable].freeze
+    BUILT_IN_ADAPTERS = %w[http ssrf active_job sidekiq resque resque_scheduler sucker_punch mailer action_cable].freeze
 
     def self.prepare(path:)
       return unless File.exist?(path)

@@ -60,8 +60,7 @@ module Isolator
       raise exception_class.new("Operation blocked by Isolator sandbox", details:) if Isolator.sandbox?
       return if ignored?
 
-      backtrace = caller_locations(2, Isolator.config.backtrace_capture_limit)
-      Isolator.notify(exception: exception_class.new(details:), backtrace:)
+      notify
     end
 
     def exception_class = Isolator::UnsafeOperationError
@@ -73,6 +72,11 @@ module Isolator
     end
 
     private
+
+    def notify
+      backtrace = caller_locations(3, Isolator.config.backtrace_capture_limit)
+      Isolator.notify(exception: exception_class.new(details:), backtrace:)
+    end
 
     def ignored?
       self.class.ignores.any? { |predicate| predicate.call(self) }

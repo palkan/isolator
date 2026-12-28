@@ -37,6 +37,7 @@ Gem::Specification.new do |spec|
 
   spec.add_development_dependency "sidekiq", "~> 8.1.1"
   spec.add_development_dependency "webmock", "~> 5.1"
+  spec.add_development_dependency "ssrf_filter", "~> 1.6"
   spec.add_development_dependency "vcr"
   spec.add_development_dependency "faraday"
   spec.add_development_dependency "faraday-excon"
