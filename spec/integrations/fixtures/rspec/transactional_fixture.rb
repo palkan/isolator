@@ -143,7 +143,7 @@ describe "use_transactional_tests=true" do
 
     context "afterwards" do
       it "keeps the transactional tests' threshold" do
-        expect(Isolator.default_threshold).to eq(2)
+        expect(Isolator).not_to be_within_transaction
         expect do
           User.transaction do
             User.first
