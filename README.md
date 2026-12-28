@@ -271,17 +271,24 @@ http:
   - file: app/services/publisher.rb
     caller: publish
     host: metrics.example.org
+  - client: webmock
+    host: billing.example.org
 ```
 
 All fields in one entry must match. Each entry is an alternative.
 For example, the second HTTP rule ignores requests to `metrics.example.org` from `publish` in `app/services/publisher.rb`.
-A request to `billing.example.org` from the same method still triggers a check.
+The third rule ignores WebMock stubs for `billing.example.org`. A real request to the same URL still triggers a check.
 
 - **All adapters** accept a file path or glob, optionally followed by `:line`. Relative paths start at the working directory.
   In a mapping, use `file` with an optional `line` or `caller`. These fields must match the same stack frame.
   `caller` matches the method's definition name, including inside a block or when called through an alias.
 - **Active Job** matches `job` against the exact class name. For a batch, every job being checked must match the rule.
 - **HTTP** matches `method` and `host` case-insensitively. The host must match in full. The `path` must match exactly and excludes the query string.
+  Use `client` to match one exact [Traffic Inspector](#traffic-inspector) adapter ID.
+
+The client ID appears in the violation details, for example `[net_http] POST api.example.org:443/events`.
+It identifies the adapter that intercepted the request. Faraday using Net::HTTP reports `net_http`.
+A VCR replay intercepted by WebMock reports `webmock`. A replay intercepted directly by VCR reports `vcr`.
 
 Use YAML aliases to share a list of rules across adapters.
 

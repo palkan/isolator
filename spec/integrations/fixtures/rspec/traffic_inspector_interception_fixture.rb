@@ -9,6 +9,7 @@ require "vcr"
 require "faraday"
 require "vcr/middleware/faraday"
 require "tmpdir"
+require "tempfile"
 require_relative "../../../support/fake_web"
 require_relative "../../../support/traffic_inspector/subscription_cleanup"
 
@@ -80,17 +81,23 @@ describe "HTTP stubs and replays" do
     expect(outcomes.first.last.exception_class).to eq Isolator::HTTPError
   end
 
-  it "applies HTTP ignore rules to stubs and checks real requests independently" do
-    stub_request(:get, url).to_return(status: 200, body: "Stubbed")
+  it "ignores WebMock stubs but checks real requests to the same URL" do
+    stub = stub_request(:get, url).to_return(status: 200, body: "Stubbed")
     Isolator.incr_transactions!(42)
 
     adapter = Isolator.adapters.http
-    predicate = adapter.ignore_if { |operation| operation.request.client == :webmock }.last
+    Tempfile.create("ignores") do |file|
+      file.write("http:\n  - client: webmock\n")
+      file.flush
+      Isolator::Ignorer.prepare(path: file.path)
+    end
+    predicate = adapter.ignores.last
 
     expect(Net::HTTP.get(URI(url))).to eq "Stubbed"
-    expect { Net::HTTP.get(URI("#{FakeWeb.url}/")) }.to raise_error(Isolator::HTTPError)
+    remove_request_stub(stub)
+    expect { Net::HTTP.get(URI(url)) }.to raise_error(Isolator::HTTPError, /\[net_http\] GET/)
   ensure
-    adapter&.ignores&.delete(predicate)
+    adapter.ignores.delete(predicate) if predicate
     Isolator.decr_transactions!(42)
   end
 

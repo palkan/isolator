@@ -140,6 +140,18 @@ describe "Structured ignore rules" do
 
   alias_method :deliver, :publish
 
+  it "matches a single HTTP client ID together with the host" do
+    prepare(<<~YAML)
+      http:
+        - client: vcr
+          host: api.example.org
+    YAML
+
+    expect { publish(request.with(client: :vcr)) }.not_to raise_error
+    expect { publish(request.with(client: :vcr, host: "other.org")) }.to raise_error(Isolator::HTTPError)
+    expect { publish(request) }.to raise_error(Isolator::HTTPError, %r{Details: \[net_http\] POST api\.example\.org:443/events})
+  end
+
   it "matches the HTTP method, exact host and path without the query" do
     prepare(<<~YAML)
       http:

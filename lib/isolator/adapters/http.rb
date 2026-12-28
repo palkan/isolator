@@ -4,15 +4,17 @@ require "traffic_inspector/core"
 
 class Isolator::Adapters::HTTP < Isolator::Adapter
   class IgnoreRule < Isolator::Adapter::IgnoreRule
-    def initialize(method: nil, host: nil, path: nil, **location)
+    def initialize(method: nil, host: nil, path: nil, client: nil, **location)
       super(**location)
       @method = method&.upcase
       @host = host
       @path = path
+      @client = client&.to_sym
     end
 
     def match?(operation)
       request = operation.request
+      return false if @client && @client != request.client
       return false if @method && @method != request.method
       return false if @host && !@host.casecmp?(request.host)
       return false if @path && @path != request.path
@@ -39,7 +41,7 @@ class Isolator::Adapters::HTTP < Isolator::Adapter
   def exception_class = Isolator::HTTPError
 
   def details
-    "#{request.method} #{request.host}:#{request.port}#{request.request_uri}"
+    "[#{request.client}] #{request.method} #{request.host}:#{request.port}#{request.request_uri}"
   end
 end
 

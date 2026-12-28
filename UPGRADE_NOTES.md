@@ -10,7 +10,7 @@ Remove Sniffer configuration used only by Isolator, including settings that forc
 
 - Load your HTTP clients before Isolator. For clients loaded later, call `TrafficInspector.activate`. Check coverage with `TrafficInspector.active_adapters`.
 - The `:http` adapter now covers WebMock stubs and VCR replays. Remove references to `Isolator.adapters.webmock`. Disabling `:http` also disables checks for real requests.
-- Review `webmock:` entries in `.isolator_todo.yml` and `.isolator_ignore.yml`. Move a rule to `http:` only if it should also apply to real requests at that call site.
+- Move `webmock:` entries in `.isolator_todo.yml` and `.isolator_ignore.yml` to `http:`. Add `client: webmock` to each [rule](README.md#yaml-rules) that should apply only to WebMock stubs. Without it, a matching real request is also ignored.
 
 ## Ignore rules
 
