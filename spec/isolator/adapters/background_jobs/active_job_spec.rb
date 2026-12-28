@@ -69,6 +69,15 @@ describe "ActiveJob.perform_all_later" do
     expect(queue.enqueued_jobs.size).to eq(2)
   end
 
+  it "blocks deferred jobs in the sandbox, individually and in bulk" do
+    allow(Isolator).to receive(:sandbox?).and_return(true)
+    Isolator.config.raise_exceptions = false
+
+    expect { deferred.enqueue }.to raise_error(Isolator::BackgroundJobError, /sandbox/)
+    expect { ActiveJob.perform_all_later(deferred) }.to raise_error(Isolator::BackgroundJobError, /sandbox/)
+    expect(queue.enqueued_jobs).to be_empty
+  end
+
   it "blocks the entire batch before dispatch" do
     expect do
       User.transaction do

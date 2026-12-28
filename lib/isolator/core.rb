@@ -178,8 +178,16 @@ module Isolator
       false
     end
 
+    def sandbox!
+      @sandbox = true
+    end
+
+    def sandbox?
+      @sandbox == true
+    end
+
     def isolating?
-      enabled? && within_transaction?
+      sandbox? || (enabled? && within_transaction?)
     end
 
     def enabled?

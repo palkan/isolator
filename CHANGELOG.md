@@ -4,6 +4,8 @@
 
 ## 2.0.0-dev
 
+- Enable the [Rails runner sandbox](README.md#rails-runner-sandbox) by default. It blocks external operations covered by enabled adapters even outside transactions. Configure the sandbox and all other [Isolator settings](README.md#configuration) through `config.isolator`. ([@palkan][])
+
 - Add [Ractor support](README.md#ractor-support) for standalone Isolator on Ruby 4+. Workers share configuration and track transactions independently. ([@palkan][])
 
 - Add opt-in [inline ignores](README.md#inline-ignores) with `isolator:disable` and `isolator:disable-next-line` comments. Requires the optional `require-hooks` gem. ([@palkan][])

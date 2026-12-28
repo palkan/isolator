@@ -2,6 +2,25 @@
 
 module Isolator
   class Railtie < ::Rails::Railtie # :nodoc:
+    config.isolator = Isolator.config
+
+    runner do
+      default = Isolator.config.runner_sandbox
+      case ENV.delete("ISOLATOR_SANDBOX")
+      when nil
+        Isolator.sandbox! if default
+      when "on"
+        Isolator.sandbox!
+      when "off"
+        if default
+          warn "[Isolator] WARNING — Runner sandbox DISABLED by ISOLATOR_SANDBOX=off. " \
+            "This command can send real HTTP requests, enqueue jobs, and deliver mail."
+        end
+      else
+        raise ArgumentError, "ISOLATOR_SANDBOX must be 'on' or 'off'"
+      end
+    end
+
     module TestFixtures
       # Raise the thresholds before the test's transactions open and rollback them after they close,
       # so the transactions don't reach the thresholds (and don't trigger the isolation callbacks)

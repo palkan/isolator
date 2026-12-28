@@ -16,7 +16,9 @@ class Isolator::Adapters::ActiveJob < Isolator::Adapter
 
   module Extension
     def enqueue(...)
-      Isolator::Adapters::ActiveJob.check(self, ...) unless self.class.enqueue_after_transaction_commit == true
+      if Isolator.sandbox? || self.class.enqueue_after_transaction_commit != true
+        Isolator::Adapters::ActiveJob.check(self, ...)
+      end
       super
     end
   end
@@ -27,7 +29,7 @@ class Isolator::Adapters::ActiveJob < Isolator::Adapter
 
       immediate = jobs.flatten
       # Rails 8.0 always enqueues bulk jobs immediately.
-      if defined?(::ActiveJob::EnqueueAfterTransactionCommit::ActiveJobMethods) &&
+      if !Isolator.sandbox? && defined?(::ActiveJob::EnqueueAfterTransactionCommit::ActiveJobMethods) &&
           is_a?(::ActiveJob::EnqueueAfterTransactionCommit::ActiveJobMethods)
         immediate.reject! { |job| job.class.enqueue_after_transaction_commit }
       end

@@ -71,9 +71,10 @@ end
 `require "isolator"` detects loaded libraries and installs the corresponding [adapters](#adapters).
 In Rails, Isolator also checks for HTTP clients loaded during application initialization.
 
-Isolator raises exceptions by default when `RAILS_ENV` or `RACK_ENV` is `test`.
+For transaction violations, Isolator raises exceptions by default when `RAILS_ENV` or `RACK_ENV` is `test`.
 It accounts for the outer transactions that [test frameworks](#transactional-tests-support) use to clean up data.
 In other environments, [configure](#configuration) a logger or enable exceptions to see violations.
+The [Rails runner sandbox](#rails-runner-sandbox) always raises when it blocks an operation.
 
 ### Selective loading
 
@@ -90,6 +91,19 @@ require "isolator/adapters/http"
 `isolator/core` skips automatic adapter discovery, the Railtie, Database Cleaner integration, and the built-in transaction plugins.
 
 ### Configuration
+
+In Rails, `config.isolator` exposes the same settings as `Isolator.configure`, including plugin settings.
+Set them in `config/application.rb` or in an environment where Isolator is loaded.
+
+```ruby
+# config/environments/development.rb
+Rails.application.configure do
+  config.isolator.runner_sandbox = true # enabled by default
+  config.isolator.backtrace_limit = 10
+end
+```
+
+You can also configure Isolator directly in any Ruby application.
 
 ```ruby
 Isolator.configure do |config|
@@ -144,6 +158,27 @@ end
 ```
 
 Use `frame.path`, `frame.lineno`, or `frame.base_label` to match a file, line, or method. Use `frame.to_s` for the formatted frame.
+
+### Rails runner sandbox
+
+When Isolator's Railtie is loaded, `bin/rails runner` and `bin/rails r` run in the sandbox by default.
+It starts after application initialization and covers expressions, files, and stdin. It also applies to `rails query` on Rails versions that use the runner hook.
+
+The sandbox blocks operations covered by enabled [adapters](#adapters), even outside a transaction or after commit.
+This includes HTTP requests, job enqueues (including deferred jobs), mail delivery, and broadcasts.
+It raises the adapter's exception even when `raise_exceptions` is false. Transaction [ignore rules](#ignore-offenses) and `Isolator.disable` do not bypass the sandbox.
+
+**Database writes can persist.** The sandbox does not roll back changes or restrict file access, raw sockets, subprocesses, or unsupported clients.
+
+Set `config.isolator.runner_sandbox = false` to disable the sandbox by default. To override the default for one command, use `ISOLATOR_SANDBOX`.
+
+```sh
+ISOLATOR_SANDBOX=off bin/rails runner script.rb
+ISOLATOR_SANDBOX=on bin/rails runner script.rb
+```
+
+If you turn off a sandbox enabled by default, Isolator warns on stderr before the script runs. Normal transaction checks still apply.
+Values other than `on` and `off` stop the command before the script runs. Use `Isolator.sandbox?` to check the current mode.
 
 ### Callbacks
 

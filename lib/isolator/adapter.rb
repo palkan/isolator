@@ -57,6 +57,7 @@ module Isolator
     end
 
     def check
+      raise exception_class.new("Operation blocked by Isolator sandbox", details:) if Isolator.sandbox?
       return if ignored?
 
       backtrace = caller_locations(2, Isolator.config.backtrace_capture_limit)

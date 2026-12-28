@@ -17,6 +17,7 @@ module Isolator
   # - `backtrace_limit` - maximum frames after filtering (nil keeps all frames)
   #
   # - `ignorer` - define a custom ignorer (must implement .prepare)
+  # - `runner_sandbox` - block external operations in Rails runner by default
   #
   class Configuration
     class << self
@@ -38,10 +39,11 @@ module Isolator
     end
 
     attr_reader :inline_ignores
-    option :raise_exceptions, :logger, :report, :backtrace_filter, :backtrace_limit, :ignorer
+    option :raise_exceptions, :logger, :report, :backtrace_filter, :backtrace_limit, :ignorer, :runner_sandbox
 
     def initialize
       @inline_ignores = false
+      @runner_sandbox = true
       @logger = nil
       @raise_exceptions = test_env?
       @backtrace_limit = 5
