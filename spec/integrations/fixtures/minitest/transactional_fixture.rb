@@ -57,7 +57,7 @@ class IsolatorConnectionResetTest < ActiveSupport::TestCase
 
   def test_reset_a_resets_a_dirty_connection
     Post.first
-    Post.connection.reconnect!(restore_transactions: true)
+    Post.connection.reconnect!
     assert true
   end
 

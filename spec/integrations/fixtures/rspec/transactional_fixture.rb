@@ -167,7 +167,7 @@ describe "use_transactional_tests=true" do
 
     it "resets a dirty connection" do
       Post.first
-      Post.connection.reconnect!(restore_transactions: true)
+      Post.connection.reconnect!
     end
 
     it "doesn't raise in the next test too" do
@@ -228,7 +228,7 @@ describe "use_transactional_tests=true" do
 
     it "resets a dirty connection on the server thread" do
       Post.first
-      @server.run { Post.connection.reconnect!(restore_transactions: true) }
+      @server.run { Post.connection.reconnect! }
     end
 
     context "without transactional tests" do
