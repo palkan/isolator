@@ -12,9 +12,6 @@ class Isolator::Adapters::Mailer < Isolator::Adapter
     ::Mail::Message.prepend(Extension)
   end
 
-  def self.ignored?(_message) = super()
-  private_class_method :ignored?
-
   attr_reader :message
 
   def initialize(message)

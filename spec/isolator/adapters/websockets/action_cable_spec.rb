@@ -10,8 +10,8 @@ describe "ActionCable adapter" do
   it "passes the broadcast message and coder to ignore predicates" do
     adapter = Isolator.adapters.action_cable
     observed = []
-    predicate = adapter.ignore_if do |channel, message, coder:|
-      observed << [channel, message, coder]
+    predicate = adapter.ignore_if do |operation|
+      observed << [operation.channel, operation.message, operation.coder]
       false
     end.last
 

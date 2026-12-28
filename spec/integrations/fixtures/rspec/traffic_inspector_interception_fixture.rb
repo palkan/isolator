@@ -85,7 +85,7 @@ describe "HTTP stubs and replays" do
     Isolator.incr_transactions!(42)
 
     adapter = Isolator.adapters.http
-    predicate = adapter.ignore_if { |request| request.client == :webmock }.last
+    predicate = adapter.ignore_if { |operation| operation.request.client == :webmock }.last
 
     expect(Net::HTTP.get(URI(url))).to eq "Stubbed"
     expect { Net::HTTP.get(URI("#{FakeWeb.url}/")) }.to raise_error(Isolator::HTTPError)

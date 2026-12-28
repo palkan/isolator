@@ -5,6 +5,8 @@ require "spec_helper"
 describe Isolator::Adapter do
   let(:adapter) do
     Class.new(described_class) do
+      attr_reader :value, :role
+
       def initialize(value, role: :write)
         @value = value
         @role = role
@@ -32,15 +34,19 @@ describe Isolator::Adapter do
     expect { adapter.check(2) }.to raise_error(Isolator::UnsafeOperationError, /value=2/)
   end
 
-  it "evaluates ignore predicates once with positional and keyword arguments" do
+  it "passes the operation to each predicate once and stops at the first match" do
     allow(Isolator).to receive(:within_transaction?).and_return(true)
     calls = []
-    adapter.ignore_if do |value, role:|
-      calls << [value, role]
-      value == 1
+    adapter.ignore_if do |operation|
+      calls << [operation.value, operation.role]
+      operation.value == 1
+    end
+    adapter.ignore_if do |operation|
+      calls << operation.value
+      false
     end
     expect { adapter.check(1, role: :write) }.not_to raise_error
     expect { adapter.check(2, role: :write) }.to raise_error(Isolator::UnsafeOperationError)
-    expect(calls).to eq [[1, :write], [2, :write]]
+    expect(calls).to eq [[1, :write], [2, :write], 2]
   end
 end

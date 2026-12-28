@@ -28,14 +28,11 @@ class Isolator::Adapters::ActiveJob < Isolator::Adapter
     ::ActiveJob.singleton_class.prepend(BulkExtension)
   end
 
-  # Ignore predicates receive the original enqueue arguments.
-  def self.ignored?(_job, ...) = super(...)
-  private_class_method :ignored?
+  attr_reader :job, :options
 
-  attr_reader :job
-
-  def initialize(job, *)
+  def initialize(job, options = {})
     @job = job
+    @options = options
   end
 
   def exception_class = Isolator::BackgroundJobError

@@ -12,11 +12,12 @@ class Isolator::Adapters::ActionCable < Isolator::Adapter
     ::ActionCable::Server::Base.prepend(Extension)
   end
 
-  attr_reader :channel, :message
+  attr_reader :channel, :message, :coder
 
-  def initialize(channel, message, **)
+  def initialize(channel, message, coder: ActiveSupport::JSON, **)
     @channel = channel
     @message = message
+    @coder = coder
   end
 
   def exception_class = Isolator::WebsocketError

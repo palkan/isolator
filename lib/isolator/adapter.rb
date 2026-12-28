@@ -38,28 +38,21 @@ module Isolator
       def disabled? = @disabled == true
 
       def ignore_if(&block)
-        ignores << block
+        (@ignores ||= []) << block
       end
 
-      def ignores
-        @ignores ||= []
-      end
+      def ignores = @ignores || [].freeze
 
       def check(...)
         return unless enabled? && Isolator.isolating?
-        return if @ignores && ignored?(...)
 
         new(...).check
-      end
-
-      private
-
-      def ignored?(...)
-        @ignores.any? { |predicate| predicate.call(...) }
       end
     end
 
     def check
+      return if ignored?
+
       backtrace = caller_locations(2, Isolator.config.backtrace_capture_limit)
       Isolator.notify(exception: exception_class.new(details:), backtrace:)
     end
@@ -67,5 +60,11 @@ module Isolator
     def exception_class = Isolator::UnsafeOperationError
 
     def details = nil
+
+    private
+
+    def ignored?
+      self.class.ignores.any? { |predicate| predicate.call(self) }
+    end
   end
 end

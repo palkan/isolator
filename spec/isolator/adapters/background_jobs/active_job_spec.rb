@@ -7,9 +7,9 @@ describe "ActiveJob adapter" do
     allow(Isolator).to receive(:within_transaction?) { true }
   end
 
-  it "passes enqueue options to ignore predicates" do
+  it "exposes the job and enqueue options to ignore predicates" do
     adapter = Isolator.adapters.active_job
-    predicate = adapter.ignore_if { |options| options[:queue] == :low }.last
+    predicate = adapter.ignore_if { |op| op.job.is_a?(ActiveJobWorker) && op.options[:queue] == :low }.last
 
     expect { ActiveJobWorker.new.enqueue(queue: :low) }.not_to raise_error
     expect { ActiveJobWorker.new.enqueue(queue: :high) }.to raise_error(Isolator::BackgroundJobError)

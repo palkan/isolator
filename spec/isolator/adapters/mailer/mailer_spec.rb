@@ -8,6 +8,15 @@ describe "Mailer adapter" do
   end
 
   describe "#deliver_now" do
+    it "exposes the message to ignore predicates" do
+      adapter = Isolator.adapters.mailer
+      predicate = adapter.ignore_if { |operation| operation.message.subject == "isolator test" }.last
+
+      expect { SampleEmail.hello.deliver_now }.not_to raise_error
+    ensure
+      adapter.ignores.delete(predicate)
+    end
+
     specify do
       expect { SampleEmail.hello.deliver_now }.to raise_error(Isolator::MailerError, /Subject: isolator test/)
     end

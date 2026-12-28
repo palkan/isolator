@@ -94,9 +94,9 @@ describe "TrafficInspector adapter" do
     Isolator.adapters.http.enable!
   end
 
-  it "passes normalized requests to ignore predicates" do
+  it "exposes the normalized request to ignore predicates" do
     adapter = Isolator.adapters.http
-    predicate = adapter.ignore_if { |req| req.path == "/test.php" }.last
+    predicate = adapter.ignore_if { |operation| operation.request.path == "/test.php" }.last
 
     within_transaction do
       expect(instrument).to eq :response
