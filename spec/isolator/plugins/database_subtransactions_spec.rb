@@ -31,4 +31,23 @@ RSpec.describe "Database subtransactions" do
       end
     }.to raise_error(Isolator::MaxSubtransactionsExceededError)
   end
+
+  it "does not count a restarted transaction as a subtransaction", skip: !defined?(Isolator::ActiveSupportTransactionSubscriber) do
+    Isolator.config.max_subtransactions_depth = 0
+    record = Post.create!(title: "test")
+
+    expect {
+      Post.transaction do
+        Post.transaction(requires_new: true) do
+          record.update!(title: "rolled back")
+          raise ActiveRecord::Rollback
+        end
+
+        record.update!(title: "committed")
+      end
+    }.not_to raise_error
+  ensure
+    # A violation during the restart can leave the connection in a transaction.
+    Post.connection.reconnect!
+  end
 end

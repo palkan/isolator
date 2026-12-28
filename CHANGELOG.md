@@ -4,6 +4,8 @@
 
 - Fix `ArgumentError` when calling `Isolator.adapters.respond_to?(:http)` or `Isolator.adapters.http = adapter`. ([@vikashagarwal][])
 
+- Fixed transaction tracking in Rails 8.2. ([@palkan][])
+
 ## 1.3.0 (2026-12-08)
 
 - Introduced a _transaction manager_ to keep a **global** (not only per-thread) trackings of connection transactions and thresholds and classify wrapping and real transactions. ([@palkan][])
@@ -203,8 +205,5 @@ This, for example, makes Isolator compatible with Rails multi-database apps.
 [@joshuay03]: https://github.com/joshuay03
 [@viralpraxis]: https://github.com/viralpraxis
 [@vikashagarwal]: https://github.com/vikashagarwal
-<<<<<<< HEAD
 [@ngan]: https://github.com/ngan
-=======
 [@sawirricardo]: https://github.com/sawirricardo
->>>>>>> a03a2e7 (Bump 1.2.1)
