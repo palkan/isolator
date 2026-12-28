@@ -75,10 +75,10 @@ jobs:
           - ruby: "4.0"
             gemfile: gemfiles/railsmaster.gemfile
             db: mysql
-          - ruby: "4.1.0-preview2"
+          - ruby: "4.1"
             gemfile: "gemfiles/rails8.gemfile"
             db: postgres
-          - ruby: "4.1.0-preview2"
+          - ruby: "4.1"
             gemfile: "gemfiles/railsmaster.gemfile"
             db: ""
     services:
