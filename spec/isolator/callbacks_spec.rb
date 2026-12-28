@@ -3,26 +3,12 @@
 require "spec_helper"
 
 describe Isolator::Callbacks do
-  before do
-    @was_before_callbacks = Isolator.before_isolate_callbacks.size
-    @was_after_callbacks = Isolator.after_isolate_callbacks.size
-    @was_transaction_begin_callbacks = Isolator.transaction_begin_callbacks.size
-    @was_transaction_end_callbacks = Isolator.transaction_end_callbacks.size
-  end
-
-  after do
-    Isolator.before_isolate_callbacks.pop(
-      Isolator.before_isolate_callbacks.size - @was_before_callbacks
-    )
-    Isolator.after_isolate_callbacks.pop(
-      Isolator.after_isolate_callbacks.size - @was_after_callbacks
-    )
-    Isolator.transaction_begin_callbacks.pop(
-      Isolator.transaction_begin_callbacks.size - @was_transaction_begin_callbacks
-    )
-    Isolator.transaction_end_callbacks.pop(
-      Isolator.transaction_end_callbacks.size - @was_transaction_end_callbacks
-    )
+  around do |example|
+    lists = %i[before_isolate_callbacks after_isolate_callbacks transaction_begin_callbacks transaction_end_callbacks]
+    original = lists.to_h { |name| [name, Isolator.public_send(name)] }
+    example.run
+  ensure
+    original.each { |name, callbacks| Isolator.instance_variable_set(:"@#{name}", callbacks) }
   end
 
   let(:ar_class) { User }

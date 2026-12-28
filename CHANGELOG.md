@@ -4,6 +4,8 @@
 
 ## 2.0.0-dev
 
+- Add [Ractor support](README.md#ractor-support) for standalone Isolator on Ruby 4+. Workers share configuration and track transactions independently. ([@palkan][])
+
 - Add opt-in [inline ignores](README.md#inline-ignores) with `isolator:disable` and `isolator:disable-next-line` comments. Requires the optional `require-hooks` gem. ([@palkan][])
 
 - Drop `uniform_notifier` support in favour of a custom configurable reporter. ([@palkan][])

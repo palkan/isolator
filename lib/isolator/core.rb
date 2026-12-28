@@ -18,13 +18,15 @@ module Isolator
 
     def manager
       if defined?(::Ractor)
-        ::Ractor.store_if_absent(:isolator_manager) { TransactionManager.new }
+        ::Ractor.store_if_absent(:isolator_manager) { TransactionManager.new(@initial_threshold || 1) }
       else
         @manager ||= TransactionManager.new
       end
     end
 
     def config
+      return Configuration.snapshot if RACTOR_SUPPORT && !Ractor.main?
+
       @config ||= Configuration.new
     end
 
@@ -75,6 +77,7 @@ module Isolator
     end
 
     def default_threshold=(val)
+      @initial_threshold = val if RACTOR_SUPPORT && Ractor.main?
       manager.thresholds.default = val
     end
 
@@ -187,15 +190,13 @@ module Isolator
       state[:disabled] == true
     end
 
-    def adapters
-      @adapters ||= Isolator::SimpleHashie.new
-    end
+    attr_reader :adapters
 
     def register_adapter(id, adapter, install: true)
       raise ArgumentError, "Adapter already registered: #{id}" if has_adapter?(id)
 
       adapter.install! if install
-      adapters[id.to_s] = adapter
+      @adapters = adapters.merge(id.to_s => adapter).freeze
       InlineIgnores.adapter_registered(id.to_s) if defined?(InlineIgnores)
       adapter
     end
@@ -252,9 +253,19 @@ module Isolator
     end
   end
 
+  module DefaultConnection
+    def self.call
+      return 0 unless defined?(ActiveRecord::Base) && ActiveRecord::Base.connected?
+
+      ActiveRecord::Base.connection.object_id
+    end
+  end
+
+  Configuration.snapshot = config.dup.freeze if RACTOR_SUPPORT
+  @adapters = SimpleHashie.new.freeze
   self.state = ThreadStateProxy.new.freeze
   self.default_threshold = 1
-  self.default_connection_id = -> { ActiveRecord::Base.connected? ? ActiveRecord::Base.connection.object_id : 0 }
+  self.default_connection_id = DefaultConnection
   self.debug_enabled = ENV["ISOLATOR_DEBUG"] == "true"
   self.backtrace_length = ENV.fetch("ISOLATOR_BACKTRACE_LENGTH", 1).to_i
 end

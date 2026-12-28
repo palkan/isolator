@@ -11,6 +11,8 @@ describe Isolator, ".register_adapter" do
     end
   end
 
+  after { Isolator.instance_variable_set(:@adapters, @original_adapters) }
+
   before do
     stub_const("ExampleAdapter", adapter)
     stub_const("ExampleTarget", Class.new do
@@ -24,7 +26,7 @@ describe Isolator, ".register_adapter" do
         super
       end
     end)
-    allow(Isolator).to receive(:adapters).and_return(Isolator::SimpleHashie.new)
+    @original_adapters = Isolator.adapters
   end
 
   it "installs the extension once and forwards arguments, keywords and blocks" do

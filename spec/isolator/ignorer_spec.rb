@@ -9,8 +9,11 @@ describe "Ignorer" do
   let(:foo) { Class.new(Isolator::Adapter) }
   let(:bar) { Class.new(Isolator::Adapter) }
 
+  after { Isolator.instance_variable_set(:@adapters, @original_adapters) }
+
   before do
-    allow(Isolator).to receive(:adapters).and_return(Isolator::SimpleHashie.new)
+    @original_adapters = Isolator.adapters
+    Isolator.instance_variable_set(:@adapters, Isolator::SimpleHashie.new.freeze)
     Isolator.register_adapter(:todo_foo_adapter, foo, install: false)
     Isolator.register_adapter(:todo_bar_adapter, bar, install: false)
     allow(Isolator).to receive(:within_transaction?).and_return(true)
@@ -26,9 +29,9 @@ describe "Ignorer" do
       before do
         todo_temp_file.write(%(
           todo_foo_adapter:
-            - spec/isolator/ignorer_spec.rb:39
+            - spec/isolator/ignorer_spec.rb:42
           sidekiq:
-            - spec/isolator/ignorer_spec.rb:43
+            - spec/isolator/ignorer_spec.rb:46
         ))
         todo_temp_file.close
 

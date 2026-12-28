@@ -14,7 +14,7 @@ describe "Mailer adapter" do
 
       expect { SampleEmail.hello.deliver_now }.not_to raise_error
     ensure
-      adapter.ignores.delete(predicate)
+      adapter.remove_ignore(predicate)
     end
 
     specify do

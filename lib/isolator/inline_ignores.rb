@@ -61,7 +61,7 @@ module Isolator
         source = @registrations.delete(path)
         return unless source
 
-        source.predicates.each { |adapter, predicate| adapter.ignores.delete(predicate) }
+        source.predicates.each { |adapter, predicate| adapter.remove_ignore(predicate) }
       end
 
       def refresh(path)

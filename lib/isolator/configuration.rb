@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 module Isolator
+  RACTOR_SUPPORT = defined?(Ractor) && Ractor.respond_to?(:shareable_proc)
+
   # Isolator configuration:
   #
   # - `raise_exceptions` - whether to raise an exception in case of offense;
@@ -17,9 +19,26 @@ module Isolator
   # - `ignorer` - define a custom ignorer (must implement .prepare)
   #
   class Configuration
+    class << self
+      # Workers read a shallow, immutable copy. Application callables are left untouched.
+      attr_accessor :snapshot
+
+      def option(*names)
+        return attr_accessor(*names) unless RACTOR_SUPPORT
+
+        attr_reader(*names)
+        names.each do |name|
+          define_method(:"#{name}=") do |value|
+            instance_variable_set(:"@#{name}", value)
+            publish
+            value
+          end
+        end
+      end
+    end
+
     attr_reader :inline_ignores
-    attr_accessor :raise_exceptions, :logger, :report,
-      :backtrace_filter, :backtrace_limit, :ignorer
+    option :raise_exceptions, :logger, :report, :backtrace_filter, :backtrace_limit, :ignorer
 
     def initialize
       @inline_ignores = false
@@ -36,6 +55,8 @@ module Isolator
 
       require "isolator/inline_ignores"
       @inline_ignores = InlineIgnores.configure(value)
+      @inline_ignores = Ractor.make_shareable(@inline_ignores, copy: true) if RACTOR_SUPPORT
+      publish
     end
 
     def notify?
@@ -50,6 +71,12 @@ module Isolator
 
     def test_env?
       ENV["RACK_ENV"] == "test" || ENV["RAILS_ENV"] == "test"
+    end
+
+    private
+
+    def publish
+      self.class.snapshot = dup.freeze if RACTOR_SUPPORT && equal?(Isolator.config)
     end
   end
 end

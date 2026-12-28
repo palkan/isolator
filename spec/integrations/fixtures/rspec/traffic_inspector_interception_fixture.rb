@@ -97,7 +97,7 @@ describe "HTTP stubs and replays" do
     remove_request_stub(stub)
     expect { Net::HTTP.get(URI(url)) }.to raise_error(Isolator::HTTPError, /\[net_http\] GET/)
   ensure
-    adapter.ignores.delete(predicate) if predicate
+    adapter.remove_ignore(predicate) if predicate
     Isolator.decr_transactions!(42)
   end
 

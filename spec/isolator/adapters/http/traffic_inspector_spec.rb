@@ -105,7 +105,7 @@ describe "TrafficInspector adapter" do
       }.to raise_error(Isolator::HTTPError)
     end
   ensure
-    adapter.ignores.delete(predicate)
+    adapter.remove_ignore(predicate)
   end
 
   it "uses the transaction manager's execution context" do

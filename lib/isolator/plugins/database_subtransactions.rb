@@ -2,14 +2,14 @@
 
 module Isolator
   class Configuration
-    attr_accessor :max_subtransactions_depth
+    option :max_subtransactions_depth
   end
 
   class MaxSubtransactionsExceededError < UnsafeOperationError
     MESSAGE = "Allowed subtransaction amount exceeded"
   end
 
-  Isolator.on_transaction_begin do |event|
+  callback = proc do |event|
     next if Isolator.config.max_subtransactions_depth.nil?
 
     depth = event[:depth]
@@ -18,4 +18,6 @@ module Isolator
     backtrace = caller_locations(1, Isolator.config.backtrace_capture_limit)
     Isolator.notify(exception: MaxSubtransactionsExceededError.new, backtrace:)
   end
+  Ractor.make_shareable(callback) if RACTOR_SUPPORT
+  Isolator.on_transaction_begin(&callback)
 end

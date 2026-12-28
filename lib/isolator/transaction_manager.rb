@@ -194,8 +194,8 @@ module Isolator
   class TransactionManager
     attr_reader :thresholds, :transactions
 
-    def initialize
-      @thresholds = ConnSyncMap.new(1)
+    def initialize(default_threshold = 1)
+      @thresholds = ConnSyncMap.new(default_threshold)
       @transactions = TransactionsMap.new
     end
 

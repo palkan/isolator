@@ -18,7 +18,7 @@ describe "ActionCable adapter" do
     expect { ActionCable::Server::Base.new.broadcast("channel", "message", coder: nil) }.to raise_error(Isolator::WebsocketError)
     expect(observed).to eq [["channel", "message", nil]]
   ensure
-    adapter.ignores.delete(predicate)
+    adapter.remove_ignore(predicate)
   end
 
   describe "#broadcast" do

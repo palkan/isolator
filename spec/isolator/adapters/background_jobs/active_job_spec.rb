@@ -14,7 +14,7 @@ describe "ActiveJob adapter" do
     expect { ActiveJobWorker.new.enqueue(queue: :low) }.not_to raise_error
     expect { ActiveJobWorker.new.enqueue(queue: :high) }.to raise_error(Isolator::BackgroundJobError)
   ensure
-    adapter.ignores.delete(predicate)
+    adapter.remove_ignore(predicate)
   end
 
   describe "#perform_now" do

@@ -34,9 +34,9 @@ module Isolator
       end
 
       rules.to_h do |adapter, ignorer|
-        predicate = ignorer.method(:match?).to_proc
-        adapter.ignore_if(&predicate)
-        [adapter, predicate]
+        ignorer = Ractor.make_shareable(ignorer, copy: true) if RACTOR_SUPPORT
+        adapter.ignore_if(ignorer)
+        [adapter, ignorer]
       end
     end
 
@@ -67,6 +67,7 @@ module Isolator
     def match?(operation)
       @rules.any? { |rule| rule.match?(operation) }
     end
+    alias_method :call, :match?
 
     private
 

@@ -39,8 +39,12 @@ module Isolator
 
       def disabled? = @disabled == true
 
-      def ignore_if(&block)
-        (@ignores ||= []) << block
+      def ignore_if(predicate = nil, &block)
+        @ignores = (ignores + [predicate || block]).freeze
+      end
+
+      def remove_ignore(predicate)
+        @ignores = (ignores - [predicate]).freeze
       end
 
       def ignores = @ignores || [].freeze

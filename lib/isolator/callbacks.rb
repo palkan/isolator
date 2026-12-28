@@ -4,19 +4,19 @@ module Isolator
   # Add before_isolate and after_isolate callbacks
   module Callbacks
     def before_isolate(&block)
-      before_isolate_callbacks << block
+      @before_isolate_callbacks = (before_isolate_callbacks + [block]).freeze
     end
 
     def after_isolate(&block)
-      after_isolate_callbacks << block
+      @after_isolate_callbacks = (after_isolate_callbacks + [block]).freeze
     end
 
     def on_transaction_begin(&block)
-      transaction_begin_callbacks << block
+      @transaction_begin_callbacks = (transaction_begin_callbacks + [block]).freeze
     end
 
     def on_transaction_end(&block)
-      transaction_end_callbacks << block
+      @transaction_end_callbacks = (transaction_end_callbacks + [block]).freeze
     end
 
     def start!
@@ -38,19 +38,19 @@ module Isolator
     end
 
     def before_isolate_callbacks
-      @before_isolate_callbacks ||= []
+      @before_isolate_callbacks || [].freeze
     end
 
     def after_isolate_callbacks
-      @after_isolate_callbacks ||= []
+      @after_isolate_callbacks || [].freeze
     end
 
     def transaction_begin_callbacks
-      @transaction_begin_callbacks ||= []
+      @transaction_begin_callbacks || [].freeze
     end
 
     def transaction_end_callbacks
-      @transaction_end_callbacks ||= []
+      @transaction_end_callbacks || [].freeze
     end
   end
 end

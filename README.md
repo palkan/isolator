@@ -173,6 +173,18 @@ Isolator.on_transaction_end do |event|
 end
 ```
 
+### Ractor support
+
+On Ruby 4+, configure standalone Isolator once in the main Ractor before starting workers. Each worker uses the same configuration and tracks its own transactions. No worker setup is required.
+
+Custom configuration values and callbacks must be shareable across Ractors. Use `Ractor.shareable_lambda` or `Ractor.shareable_proc` for callbacks.
+
+```ruby
+Isolator.configure do |config|
+  config.report = Ractor.shareable_lambda { |error| warn(error.message) }
+end
+```
+
 ### Transactional tests support
 
  - Rails' baked-in [use_transactional_tests](https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html#class-ActiveRecord::FixtureSet-label-Transactional+Tests)
