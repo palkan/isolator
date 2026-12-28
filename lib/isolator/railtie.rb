@@ -64,6 +64,9 @@ module Isolator
       next unless Rails.env.test?
 
       ActiveSupport.on_load(:active_record_fixtures) do
+        # Rails 8.2 do not instrument fixture transactions
+        next if ::ActiveRecord::TestFixtures.private_method_defined?(:begin_fixture_transaction)
+
         ::ActiveRecord::TestFixtures.prepend(TestFixtures)
       end
 

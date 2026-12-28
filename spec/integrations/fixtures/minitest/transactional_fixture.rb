@@ -88,7 +88,7 @@ class IsolatorFixtureSetupFailureTest < ActiveSupport::TestCase
   end
 
   def test_setup_failure_b_keeps_the_threshold
-    assert_equal 2, Isolator.default_threshold
+    refute Isolator.within_transaction?
     assert_raises(Isolator::BackgroundJobError) do
       User.transaction do
         User.first
