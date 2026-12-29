@@ -4,7 +4,7 @@
 
 # Isolator
 
-Detect non-atomic interactions within DB transactions.
+Isolator helps detect unsafe operations in Ruby applications. It's primarily designed to catch non-atomic interactions within database transactions.
 
 Examples:
 
@@ -47,11 +47,31 @@ Comment.create(text: "Mars is watching you!")
 #=> raises Isolator::BackgroundJobError
 ```
 
+Isolator also comes with a few optional plugins.
+
+- **Cross-database transactions.** Set `config.disallow_per_thread_concurrent_transactions = true` to catch overlapping transactions on different connections in the same execution context.
+- **Subtransactions.** Use `config.max_subtransactions_depth` to limit nesting. Set it to `0` to allow only the outer transaction.
+- **[SSRF guard](#ssrf-guard).** Catch HTTP requests that bypass your filtering library, even outside a transaction.
+
+Isolator uses [Traffic Inspector](#traffic-inspector) to intercept HTTP requests. It's bundled with the gem, and you can use it on its own, too.
+
 Use transaction checks in development, test, and staging. We also recommend the [Rails runner sandbox in production](#protect-production-runner-commands) to prevent accidental side effects.
 
 <br/>
 
 <img src="https://cdn.evilmartians.com/badges/logo-no-label.svg" alt="Evil Martians logo" width="22" height="16" /> <b>Isolator</b> is built by <b><a href="https://evilmartians.com/">Evil Martians</a></b>, an American design and engineering consultancy for <b>developer tools, AI, and cybersecurity startups</b>.
+
+## Agent skills
+
+Isolator ships with a [skill for coding agents](skills/isolator/SKILL.md). It helps agents track down unsafe side effects, fix transaction violations, review HTTP clients, and troubleshoot blocked Rails runner commands.
+
+With [Rails Hyperdrive](https://github.com/rails-hyperdrive/rails-hyperdrive), run `bin/rails hyperdrive:init` the first time or `bin/rails hyperdrive:sync` in an existing setup.
+
+You can also install the skill from the bundled gem with the [skills CLI](https://skills.sh).
+
+```sh
+npx skills add "$(bundle show isolator)" --skill isolator
+```
 
 ## Installation
 
@@ -298,6 +318,7 @@ Each adapter checks an operation before the underlying library runs it.
 | Adapter | Operation |
 | --- | --- |
 | [`:http`](#traffic-inspector) | HTTP requests, including WebMock stubs and VCR replays |
+| [`:ssrf`](#ssrf-guard) | HTTP requests that bypass SSRF filtering (opt-in) |
 | `:active_job` | `ActiveJob::Base#enqueue` and `ActiveJob.perform_all_later` |
 | `:sidekiq` | `Sidekiq::Client#raw_push`, including bulk pushes |
 | `:resque` | `Resque.enqueue` |
@@ -351,6 +372,41 @@ end
 To defer activation, use `require "traffic_inspector/core"` and call `TrafficInspector.activate` when ready.
 Call it again after loading additional clients. It returns the IDs of newly activated adapters.
 Use `TrafficInspector.active_adapters` to list all installed HTTP adapters.
+
+#### SSRF guard
+
+Suppose your app lets users specify a webhook URL. You use [ssrf_filter](https://github.com/arkadiyt/ssrf_filter) to prevent server-side request forgery (SSRF). How do you make sure nobody accidentally uses `Net::HTTP.post` directly?
+
+Load the SSRF guard after your HTTP clients and filtering library in development, test, or staging.
+
+```ruby
+require "ssrf_filter"
+require "isolator/ssrf"
+
+# In test, even if the request is stubbed with WebMock
+Net::HTTP.post(URI(webhook_url), payload)
+#=> raises Isolator::UnfilteredRequestError
+
+SsrfFilter.post(webhook_url, body: payload, max_redirects: 0)
+```
+
+The guard checks whether a request went through a filtering helper. Your application is still responsible for validating the destination.
+If you use your own client, wrap only the call that sends the request to the validated destination.
+
+```ruby
+Isolator::SSRF.filtered { http.request(request) }
+```
+
+Every request inside the block counts as filtered, including nested calls. Transaction checks and the runner sandbox still apply.
+
+For a fixed API origin, you can add an [ignore rule](#yaml-rules) to `.isolator_ignore.yml`.
+
+```yaml
+ssrf:
+  - origin: https://api.stripe.com
+```
+
+This skips only the SSRF check for that exact origin (scheme, host, and port). The rule applies to every caller. Restrict it to a `file` and optionally a `caller` if your app also accepts user-supplied URLs for that origin.
 
 ### Fix Offenses
 
