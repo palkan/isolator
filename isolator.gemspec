@@ -15,7 +15,8 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = ">= 3.4"
 
-  spec.files = Dir.glob("lib/**/*") + %w[README.md LICENSE.txt CHANGELOG.md UPGRADE_NOTES.md]
+  spec.files = Dir.glob("lib/**/*") + Dir.glob("skills/**/*") +
+    %w[README.md LICENSE.txt CHANGELOG.md UPGRADE_NOTES.md hyperdrive.yml]
 
   spec.metadata = {
     "bug_tracker_uri" => "http://github.com/palkan/isolator/issues",
@@ -23,7 +24,9 @@ Gem::Specification.new do |spec|
     "documentation_uri" => "http://github.com/palkan/isolator",
     "homepage_uri" => "http://github.com/palkan/isolator",
     "source_code_uri" => "http://github.com/palkan/isolator",
-    "funding_uri" => "https://github.com/sponsors/palkan"
+    "funding_uri" => "https://github.com/sponsors/palkan",
+    "hyperdrive_targets" => "railties",
+    "hyperdrive_artifacts" => "skill"
   }
 
   spec.require_paths = ["lib"]
