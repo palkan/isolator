@@ -4,7 +4,7 @@ require "spec_helper"
 
 describe "TrafficInspector standalone Ractor integration" do
   specify do
-    skip "Ractors are unavailable" unless defined?(Ractor)
+    skip "Requires Ruby 4 Ractors" unless defined?(Ractor) && Ractor.respond_to?(:shareable_proc)
 
     expect(run_rspec("traffic_inspector_ractor")).to include("7 examples, 0 failures")
   end
