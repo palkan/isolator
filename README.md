@@ -47,7 +47,7 @@ Comment.create(text: "Mars is watching you!")
 #=> raises Isolator::BackgroundJobError
 ```
 
-Isolator is supposed to be used in tests and on staging.
+Use transaction checks in development, test, and staging. We also recommend the [Rails runner sandbox in production](#protect-production-runner-commands) to prevent accidental side effects.
 
 <br/>
 
@@ -58,13 +58,15 @@ Isolator is supposed to be used in tests and on staging.
 Isolator requires Ruby 3.4 or later and supports Rails 8.0 or later.
 If you use Ruby < 3.4 or Rails < 8.0, use Isolator 1.x.
 
-Add Isolator after the gems you want it to check in your Gemfile.
+Add Isolator after the gems you want it to check in your Gemfile. For development and test only, use the following setup.
 
 ```ruby
 group :development, :test do
   gem "isolator"
 end
 ```
+
+To protect production runner commands too, use the [production setup](#protect-production-runner-commands) instead.
 
 ## Usage
 
@@ -179,6 +181,65 @@ ISOLATOR_SANDBOX=on bin/rails runner script.rb
 
 If you turn off a sandbox enabled by default, Isolator warns on stderr before the script runs. Normal transaction checks still apply.
 Values other than `on` and `off` stop the command before the script runs. Use `Isolator.sandbox?` to check the current mode.
+
+#### Protect production runner commands
+
+We recommend keeping the sandbox on by default in production. Even a script that only reads data can trigger an HTTP request or enqueue a job.
+Review scheduled runner scripts that intentionally send requests, enqueue jobs, or deliver mail before enabling it.
+
+Replace the grouped Gemfile entry above with a single entry available in all environments.
+
+```ruby
+# Gemfile
+gem "isolator", require: false
+```
+
+Load the full gem outside production. In production, load the core and Railtie during boot to register the sandbox without tracking database transactions.
+Rails runs Railtie hooks before the application's `runner` block. If you first require `isolator` inside that block, the sandbox stays off and Rails skips the `ISOLATOR_SANDBOX` override.
+
+```ruby
+# config/application.rb, after Bundler.require(*Rails.groups)
+if Rails.env.production?
+  require "isolator/core"
+  require "isolator/railtie"
+else
+  require "isolator"
+end
+```
+
+In the existing production configuration block, load the adapters only for commands that use the runner hook. This keeps them out of web and worker processes.
+
+```ruby
+# config/environments/production.rb
+Rails.application.configure do
+  config.isolator.runner_sandbox = true
+
+  runner do
+    require "isolator/adapters"
+  end
+end
+```
+
+To allow a particular operation in **all production runner commands**, disable its adapter inside the same `runner` block, after loading the adapters.
+For example, a maintenance script might broadcast progress updates through Action Cable. This lets all runner scripts broadcast to any channel while keeping HTTP, job, and mail checks active.
+
+```ruby
+runner do
+  require "isolator/adapters"
+
+  ActiveSupport.on_load(:action_cable) do
+    Isolator.adapters.action_cable.disable!
+  end
+end
+```
+
+Verify the setup without sending a request. The command should print `true` followed by each adapter ID and its enabled state.
+
+```sh
+bin/rails runner -e production 'p Isolator.sandbox?, Isolator.adapters.transform_values(&:enabled?)'
+```
+
+**Database writes can still persist.** This setup skips transaction checks in production, so opting out with `ISOLATOR_SANDBOX=off` leaves the command without either check.
 
 ### Callbacks
 
