@@ -17,16 +17,21 @@ describe Isolator do
 
   describe "execution context" do
     around do |ex|
-      was = ActiveSupport::IsolatedExecutionState.isolation_level
+      state = ActiveSupport::IsolatedExecutionState
+      level = state.isolation_level
+      # Switching isolation levels clears the current state, including Rails' tracked connection pools.
+      original = state.context.active_support_execution_state
+      state.context.active_support_execution_state = nil
       ex.run
     ensure
       described_class.clear_transactions!
-      ActiveSupport::IsolatedExecutionState.isolation_level = was
+      state.isolation_level = level
+      state.context.active_support_execution_state = original
     end
 
     it "shares transactions only with fibers on the same thread at the :thread isolation level" do
       ActiveSupport::IsolatedExecutionState.isolation_level = :thread
-      described_class.incr_transactions!
+      described_class.incr_transactions!(42)
 
       # JRuby can run the fiber on a different Ruby thread.
       thread, within_transaction = Fiber.new { [Thread.current, described_class.within_transaction?] }.resume
@@ -35,7 +40,7 @@ describe Isolator do
 
     it "doesn't share transactions between fibers with the :fiber isolation level" do
       ActiveSupport::IsolatedExecutionState.isolation_level = :fiber
-      described_class.incr_transactions!
+      described_class.incr_transactions!(42)
 
       expect(Fiber.new { described_class.within_transaction? }.resume).to eq(false)
     end
