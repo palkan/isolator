@@ -2,6 +2,8 @@
 
 ## master
 
+## 1.3.1 (2026-12-29)
+
 - Fix `ArgumentError` when calling `Isolator.adapters.respond_to?(:http)` or `Isolator.adapters.http = adapter`. ([@vikashagarwal][])
 
 - Fixed transaction tracking in Rails 8.2. ([@palkan][])
