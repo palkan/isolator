@@ -13,7 +13,7 @@ module TrafficInspector
         method: method.to_s.upcase.freeze,
         scheme: scheme.to_s.downcase.freeze,
         host: host.to_s.dup.freeze,
-        port: Integer(port),
+        port: port && Integer(port),
         path: path.freeze,
         client: client.to_sym,
         query: query&.to_s&.dup&.freeze

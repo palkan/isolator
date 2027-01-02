@@ -49,4 +49,18 @@ describe Excon do
 
     it_behaves_like "an inspected HTTP client", :excon
   end
+
+  it "inspects requests over a Unix socket" do
+    requests = []
+    TrafficInspector.before_request { |request| requests << request }
+    described_class.stub({path: "/info"}, {status: 200})
+    connection = described_class.new("unix:///", socket: "/var/run/docker.sock", mock: true)
+
+    expect(connection.get(path: "/info").status).to eq 200
+    expect(requests.map(&:to_h)).to match([
+      a_hash_including(method: "GET", scheme: "unix", port: nil, path: "/info", client: :excon)
+    ])
+  ensure
+    described_class.stubs.clear
+  end
 end
