@@ -24,7 +24,8 @@ class Isolator::Adapters::HTTP < Isolator::Adapter
   def exception_class = Isolator::HTTPError
 
   def details
-    "[#{request.client}] #{request.method} #{request.host}:#{request.port}#{request.request_uri}"
+    address = [request.host, request.port].compact.join(":")
+    "[#{request.client}] #{request.method} #{address}#{request.request_uri}"
   end
 end
 

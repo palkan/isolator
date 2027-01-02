@@ -108,6 +108,16 @@ describe "TrafficInspector adapter" do
     adapter.remove_ignore(predicate)
   end
 
+  it "reports a request without a host and port" do
+    unix_request = request.with(scheme: :unix, host: nil, port: nil, path: "/info", query: nil, client: :excon)
+
+    within_transaction do
+      expect {
+        TrafficInspector.instrument(unix_request) { :response }
+      }.to raise_error(Isolator::HTTPError, %r{\[excon\] GET /info\z})
+    end
+  end
+
   it "uses the transaction manager's execution context" do
     within_transaction do
       expect(Thread.new { instrument }.value).to eq :response

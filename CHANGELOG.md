@@ -2,6 +2,8 @@
 
 ## master
 
+- Fix `TypeError` when Excon sends a request over a Unix socket, for example, with the `docker-api` gem. ([@vikashagarwal][])
+
 ## 2.0.0.rc.1
 
 - Add agent skills.
